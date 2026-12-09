@@ -7,6 +7,7 @@ export const KNOWN_APPS = [
   { key: "comicorbit", name: "ComicOrbit", port: 7080, description: "Manga and comics" },
   { key: "astrofit", name: "AstroFit", port: 7090, description: "Workouts and food" },
   { key: "nitrolog", name: "NitroLog", port: 7100, description: "Vehicle maintenance" },
+  { key: "voidbox", name: "VoidBox", port: 8010, description: "Virtual machines" },
 ] as const;
 
 export type AppKey = (typeof KNOWN_APPS)[number]["key"];

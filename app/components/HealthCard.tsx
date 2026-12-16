@@ -66,7 +66,7 @@ export function HealthCard() {
           {h.disks.map(d => (
             <div key={d.device} className="ops-row" style={{ alignItems: "flex-start" }}>
               <span style={{ minWidth: 0 }}>
-                <b>{d.model || d.device}</b> <span className="ops-muted">{d.device} · {size(d.bytes)}{d.temperature != null ? ` · ${d.temperature}°C` : ""}{d.powerOnHours != null ? ` · ${Math.round(d.powerOnHours / 24 / 365 * 10) / 10} yrs on` : ""}</span>
+                <b>{d.model || "Unknown disk"}</b> <span className="ops-muted">{[d.device, size(d.bytes), d.temperature != null ? `${d.temperature}°C` : "", d.powerOnHours != null ? `${Math.round(d.powerOnHours / 24 / 365 * 10) / 10} yrs on` : ""].filter(Boolean).join(" · ")}</span>
                 {d.notes.length > 0 && <span className="ops-muted" style={{ display: "block", marginTop: 2 }}>{d.notes.join("; ")}</span>}
               </span>
               <span className={`ops-badge ${LEVEL[d.level].cls}`}>{LEVEL[d.level].text}</span>

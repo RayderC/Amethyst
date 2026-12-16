@@ -2,7 +2,8 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { getApiSession } from "../../../lib/auth";
 import { checkCsrf } from "../../../lib/csrf";
 import { getSiteConfig } from "../../../lib/db";
-import { appName, getLinkedApps } from "../../../lib/linkedApps";
+import { appName, getLinkedApps, isAppKey } from "../../../lib/linkedApps";
+import { accessForApp, instanceId } from "../../../lib/appAccess";
 import { isGoodSecret, signPass } from "../../../lib/ssoCore";
 
 /**
@@ -23,13 +24,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ message: "That sign-in link is broken." });
   }
   const known = getLinkedApps().some(a => { try { return new URL(a.url).origin === target.origin; } catch { return false; } });
-  const info = { app: appName(app), origin: target.origin, username: session.user.username, known };
+  // What an admin set for this person in this app (Users → Apps). Apps Amethyst doesn't know get the plain pass.
+  const access = isAppKey(app) ? accessForApp(session.user.id, app) : null;
+  if (access?.access === "off") return res.status(403).json({ message: `An admin hasn't given you access to ${appName(app)}.` });
+  const username = access?.appUsername || session.user.username.toLowerCase();
+  const info = { app: appName(app), origin: target.origin, username, known };
   if (req.method === "GET") return res.json(info);
   if (req.method !== "POST") return res.status(405).end();
   if (!checkCsrf(req)) return res.status(403).json({ message: "Forbidden" });
   const state = typeof src.state === "string" && /^[\w-]{16,100}$/.test(src.state) ? src.state : "";
   if (!state || !app) return res.status(400).json({ message: "That sign-in link is broken." });
-  const token = signPass(secret, { sub: session.user.username.toLowerCase(), app, aud: target.origin, nonce: state });
+  const token = signPass(secret, {
+    sub: username, app, aud: target.origin, nonce: state, ext: `${instanceId()}:${session.user.id}`,
+    ...(access?.access === "make" ? { create: true } : {}),
+    ...(access?.appUsername ? { exact: true } : {}),
+    ...(access?.role ? { role: access.role, roleAt: access.roleAt } : {}),
+  });
   target.search = new URLSearchParams({ token, state }).toString();
   res.json({ redirect: target.toString() });
 }

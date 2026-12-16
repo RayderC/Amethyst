@@ -4,12 +4,17 @@ import { checkCsrf } from "../../../lib/csrf";
 import { getLinkedApps, isAppKey, saveLinkedApp } from "../../../lib/linkedApps";
 import { httpUrl } from "../../../lib/url";
 import { withSignIn } from "../../../lib/appSso";
+import { accessFor } from "../../../lib/appAccess";
 
 /** GET: the linked apps (anyone signed in), each with the address that signs you in through Amethyst when the app can. PUT { key, url?, hidden? }: change one (admins). */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getApiSession(req, res);
   if (!session.user) return res.status(401).json({ message: "Unauthorized" });
-  if (req.method === "GET") return res.json(await withSignIn(getLinkedApps()));
+  if (req.method === "GET") {
+    // People other than admins don't see apps an admin turned off for them. Admins see everything, to manage it.
+    const off = session.user.isAdmin ? new Set<string>() : new Set(accessFor(session.user.id).filter(a => a.access === "off").map(a => a.app));
+    return res.json(await withSignIn(getLinkedApps().filter(a => !off.has(a.key))));
+  }
   if (req.method !== "PUT") return res.status(405).end();
   if (!checkCsrf(req)) return res.status(403).json({ message: "Forbidden" });
   if (!session.user.isAdmin) return res.status(403).json({ message: "Forbidden" });

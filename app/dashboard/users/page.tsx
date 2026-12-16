@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import AppAccess from "./AppAccess";
 
 type AdminUser = {
   id: number;
@@ -21,6 +22,7 @@ export default function UsersPage() {
   const [editIsAdmin, setEditIsAdmin] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
+  const [appsFor, setAppsFor] = useState<number | null>(null);
 
   function startEdit(u: AdminUser) {
     setEditingId(u.id); setEditUsername(u.username); setEditPassword(""); setEditIsAdmin(u.is_admin === 1); setEditError("");
@@ -131,7 +133,7 @@ export default function UsersPage() {
                 <th>Username</th>
                 <th>Role</th>
                 <th>Created</th>
-                <th style={{ width: "160px" }}>Actions</th>
+                <th style={{ width: "220px" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -160,7 +162,8 @@ export default function UsersPage() {
                   </td>
                 </tr>
               ) : (
-                <tr key={u.id}>
+                <Fragment key={u.id}>
+                <tr>
                   <td style={{ color: "var(--text)", fontWeight: 600 }}>{u.username}</td>
                   <td>
                     {u.is_admin === 1
@@ -173,6 +176,7 @@ export default function UsersPage() {
                   <td>
                     <div style={{ display: "flex", gap: "6px" }}>
                       <button className="btn btn-sm" onClick={() => startEdit(u)}>Edit</button>
+                      <button className="btn btn-sm" aria-expanded={appsFor === u.id} onClick={() => setAppsFor(appsFor === u.id ? null : u.id)}>Apps</button>
                       <button className="btn btn-sm" onClick={async () => {
                         if (!confirm(`Sign ${u.username} out of every device?`)) return;
                         const r = await fetch("/api/admin/sign-out", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: u.id }) });
@@ -187,6 +191,14 @@ export default function UsersPage() {
                     </div>
                   </td>
                 </tr>
+                {appsFor === u.id && (
+                  <tr>
+                    <td colSpan={4} style={{ padding: "16px" }}>
+                      <AppAccess userId={u.id} username={u.username} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

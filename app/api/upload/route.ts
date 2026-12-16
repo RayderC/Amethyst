@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getIronSession } from "iron-session";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verify, type SessionData } from "@/lib/auth";
-import { sessionOptions } from "@/lib/session";
+import { sessionOptionsFor } from "@/lib/session";
 import { sniffImage, uploadDir } from "@/lib/uploads";
 import fs from "fs";
 import path from "path";
@@ -21,7 +21,7 @@ function sameOrigin(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
-  const session = verify(await getIronSession<SessionData>(await cookies(), sessionOptions));
+  const session = verify(await getIronSession<SessionData>(await cookies(), sessionOptionsFor((await headers()).get("x-forwarded-proto"))));
   if (!session.user?.isAdmin) {
     return NextResponse.json({ message: "Forbidden" }, { status: 403 });
   }

@@ -3,11 +3,11 @@
 import { getSiteConfig, setSiteConfigKey } from "./db";
 
 export const KNOWN_APPS = [
-  { key: "skybit", name: "SkyBit", port: 7070, description: "Files and photos" },
-  { key: "comicorbit", name: "ComicOrbit", port: 7080, description: "Manga and comics" },
-  { key: "astrofit", name: "AstroFit", port: 7090, description: "Workouts and food" },
-  { key: "nitrolog", name: "NitroLog", port: 7100, description: "Vehicle maintenance" },
-  { key: "voidbox", name: "VoidBox", port: 8010, description: "Virtual machines" },
+  { key: "skybit", name: "SkyBit", port: 7070, description: "Files and photos", roles: ["user", "mod", "admin"] },
+  { key: "comicorbit", name: "ComicOrbit", port: 7080, description: "Manga and comics", roles: ["user", "admin"] },
+  { key: "astrofit", name: "AstroFit", port: 7090, description: "Workouts and food", roles: ["user", "admin"] },
+  { key: "nitrolog", name: "NitroLog", port: 7100, description: "Vehicle maintenance", roles: ["user", "admin"] },
+  { key: "voidbox", name: "VoidBox", port: 8010, description: "Virtual machines", roles: ["user", "mod", "admin"] },
 ] as const;
 
 export type AppKey = (typeof KNOWN_APPS)[number]["key"];

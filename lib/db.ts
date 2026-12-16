@@ -117,6 +117,19 @@ function open(): Database.Database {
       detail TEXT NOT NULL DEFAULT ''
     );
   `)
+  // What each person gets in the other apps when they sign in through Amethyst. No row = the defaults:
+  // allowed if they already have an account there, role left to the app, same username.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_access (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      app TEXT NOT NULL,
+      access TEXT NOT NULL DEFAULT 'existing',
+      role TEXT NOT NULL DEFAULT '',
+      role_at INTEGER NOT NULL DEFAULT 0,
+      app_username TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (user_id, app)
+    );
+  `)
   return db
 }
 

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import db, { adminCount } from "../../../lib/db";
 import { getApiSession } from "../../../lib/auth";
 import { checkCsrf } from "../../../lib/csrf";
+import { forgetAccess } from "../../../lib/appAccess";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!checkCsrf(req)) {
@@ -32,6 +33,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return;
     }
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    forgetAccess(id);
     res.json({ ok: true });
     return;
   }

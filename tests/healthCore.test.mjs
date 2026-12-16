@@ -36,7 +36,9 @@ test("NVMe: critical warning, spare below threshold, wear", () => {
 });
 
 test("USB sticks and sleeping disks are unknown, not failing", () => {
-  assert.equal(readDisk({ device: { name: "/dev/sde" }, smartctl: { messages: [{ string: "Unknown USB bridge" }] } }).level, "unknown");
+  const usb = readDisk({ smartctl: { messages: [{ string: "/dev/sde: Unknown USB bridge [0x0781:0x5530 (0x100)]" }] } });
+  assert.equal(usb.level, "unknown");
+  assert.equal(usb.device, "/dev/sde");
   const asleep = readDisk({ device: { name: "/dev/sdb" }, smartctl: { messages: [{ string: "Device is in STANDBY mode, exit(2)" }] } });
   assert.equal(asleep.level, "unknown");
   assert.equal(asleep.asleep, true);

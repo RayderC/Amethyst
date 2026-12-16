@@ -55,7 +55,8 @@ export function readDisk(j: Smart): DiskHealth {
   const msgs = (j.smartctl?.messages ?? []).map(m => m.string ?? "");
   const asleep = msgs.some(m => /STANDBY|SLEEP/i.test(m)) && !j.smart_status;
   const d: DiskHealth = {
-    device: j.device?.name ?? "?",
+    // A disk smartctl can't talk to (a USB stick) has no device block; its name is at the start of the message.
+    device: j.device?.name ?? msgs.map(m => m.match(/^(\/dev\/\S+?):/)?.[1]).find(Boolean) ?? "?",
     model: (j.model_name ?? "").trim(),
     serial: (j.serial_number ?? "").trim(),
     bytes: j.user_capacity?.bytes ?? j.nvme_total_capacity ?? null,

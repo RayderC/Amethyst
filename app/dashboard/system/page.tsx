@@ -2,18 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { BackupsCard, SignInsCard, UpdateNotice } from "../../components/OpsCards";
+import { HealthCard } from "../../components/HealthCard";
 
-/** Updates, backups, shared login and your sign-ins. */
+/** Server health, updates, backups, shared login and your sign-ins. */
 export default function SystemPage() {
   return (
     <>
       <div className="dash-header">
         <div>
           <h1 className="dash-title">System</h1>
-          <p className="dash-subtitle">Updates, backups, shared login and sign-ins.</p>
+          <p className="dash-subtitle">Server health, updates, backups, shared login and sign-ins.</p>
         </div>
       </div>
       <UpdateNotice />
+      <HealthCard />
       <SsoCard />
       <BackupsCard />
       <SignInsCard />

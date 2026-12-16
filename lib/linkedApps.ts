@@ -7,6 +7,7 @@ export const KNOWN_APPS = [
   { key: "comicorbit", name: "ComicOrbit", port: 7080, description: "Manga and comics", roles: ["user", "admin"] },
   { key: "astrofit", name: "AstroFit", port: 7090, description: "Workouts and food", roles: ["user", "admin"] },
   { key: "nitrolog", name: "NitroLog", port: 7100, description: "Vehicle maintenance", roles: ["user", "admin"] },
+  { key: "lunarpage", name: "LunarPage", port: 7110, description: "Ebooks", roles: ["user", "admin"] },
   { key: "voidbox", name: "VoidBox", port: 8010, description: "Virtual machines", roles: ["user", "mod", "admin"] },
 ] as const;
 

@@ -94,6 +94,29 @@ function open(): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS idx_sign_ins_user ON sign_ins(user_id, at);
   `)
+
+  // Phones and browsers that get server alerts (an app or a disk going bad).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `)
+
+  // What the server-health monitor saw change: an app going down or coming back, a disk getting worse.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS health_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      kind TEXT NOT NULL,
+      target TEXT NOT NULL,
+      status TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT ''
+    );
+  `)
   return db
 }
 

@@ -8,7 +8,9 @@ import { normalizeUrl } from "../../lib/url";
 
 /** host and port, so two apps on the same machine can be told apart. */
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
-import type { LinkedApp } from "../../lib/linkedApps";
+import type { LinkedApp as BaseApp } from "../../lib/linkedApps";
+
+type LinkedApp = BaseApp & { sso?: boolean; openUrl?: string };
 import { StatusDot, useHubStatus, type Status } from "../components/HubStatus";
 
 type GroupedLinks = Record<string, ServiceLink[]>;
@@ -108,7 +110,8 @@ export default function HubPage() {
 
 function AppCard({ app, status }: { app: LinkedApp; status: Status | undefined }) {
   return (
-    <a href={app.url} target="_blank" rel="noopener noreferrer" className="service-card app-card" data-app={app.key}>
+    <a href={app.openUrl ?? app.url} target="_blank" rel="noopener noreferrer" className="service-card app-card" data-app={app.key}
+      title={app.sso ? `Opens ${app.name} signed in as you` : undefined}>
       <div className="service-card-icon app-card-icon">
         <img src={app.icon} alt="" width={44} height={44} />
       </div>

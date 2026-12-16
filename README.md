@@ -79,7 +79,7 @@ All variables are optional. The app runs out of the box with no configuration.
 |---|---|---|
 | `SESSION_SECRET` | auto-generated | Cookie encryption key (min 32 chars). **Recommended in production** — keeps sessions alive across container restarts. |
 | `DATABASE_PATH` | `/data/amethyst.db` | Path to the SQLite database inside the container. |
-| `SESSION_COOKIE_SECURE` | `false` | Set to `true` when running behind a TLS-terminating reverse proxy (HTTPS). |
+| `SESSION_COOKIE_SECURE` | (unset) | Unset: the login cookie is secure whenever the request came over HTTPS (X-Forwarded-Proto), so LAN http sign-in still works. `true`/`false` forces it. |
 
 ### Example with fixed session secret
 
@@ -93,7 +93,6 @@ services:
       - 3000:3000
     environment:
       - SESSION_SECRET=your_random_secret_string_at_least_32_chars
-      - SESSION_COOKIE_SECURE=true
     volumes:
       - ./data:/data
       - ./uploads:/app/public/uploads
@@ -129,7 +128,6 @@ server {
 }
 ```
 
-Set `SESSION_COOKIE_SECURE=true` when running behind HTTPS.
 
 ---
 

@@ -30,7 +30,7 @@ A self-hosted personal portfolio built for makers, welders, and fabricators. Pos
 | Hub | — | ✓ | ✓ |
 | Dashboard | — | — | ✓ |
 
-On a **private** site there is no home page: signed-out visitors are sent to sign in, admins land on the dashboard and everyone else on the Hub. Switch it under **Dashboard → System → Who can see this site**. Sign in with Amethyst keeps working for your apps either way.
+On a **private** site there is no home page: signed-out visitors are sent to sign in, the Hub becomes the main page for everyone signed in (admins too; the dashboard is a click away, and its sidebar has **Open Hub**). The Hub still needs an account, as always. Switch it under **Dashboard → System → Who can see this site**. Sign in with Amethyst keeps working for your apps either way.
 
 ---
 

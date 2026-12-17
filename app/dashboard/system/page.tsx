@@ -93,8 +93,8 @@ function SiteModeCard() {
       <div className="ops-head"><h2 className="ops-title">Who can see this site</h2><span className={`ops-badge${mode === "public" ? " on" : ""}`}>{mode === "public" ? "Public" : "Private"}</span></div>
       <p className="ops-hint">
         <b>Public</b>: anyone can see your home page and projects. <b>Private</b>: there is no home page; visitors only get the sign-in
-        page, and the home page, projects and their pictures need an account. Signed in, admins land on this dashboard and everyone
-        else on their Hub. Sign in with Amethyst keeps working for your apps either way.
+        page, and the home page, projects and their pictures need an account. Signed in, everyone lands on the Hub (it still needs an
+        account); the dashboard stays one click away. Sign in with Amethyst keeps working for your apps either way.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className={`btn btn-sm ${mode === "public" ? "btn-primary" : "btn-ghost"}`} onClick={() => set("public")} aria-pressed={mode === "public"}>Public</button>

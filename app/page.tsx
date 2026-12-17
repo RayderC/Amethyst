@@ -20,10 +20,10 @@ function getFeaturedProjects(): Project[] {
 }
 
 export default async function Home() {
-  // A private site has no home page: signed in, you go to your dashboard or hub; otherwise to sign in.
+  // A private site has no home page: the Hub is the main page for everyone signed in; otherwise sign in.
   if (isPrivate()) {
     const user = await pageUser();
-    redirect(user ? (user.isAdmin ? "/dashboard" : "/hub") : "/login");
+    redirect(user ? "/hub" : "/login");
   }
   const featured = getFeaturedProjects();
   const raw = getSiteConfig();

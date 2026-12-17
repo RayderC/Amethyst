@@ -76,6 +76,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
 
         <div className="sidebar-footer">
+          <Link href="/hub" className="sidebar-item">
+            <span style={{ fontSize: "14px", opacity: 0.7 }}>⬡</span>
+            Open Hub
+          </Link>
           <Link href="/" className="sidebar-item">
             <span style={{ fontSize: "14px", opacity: 0.7 }}>↗</span>
             View Site

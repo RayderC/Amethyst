@@ -60,8 +60,12 @@ export default function Login() {
       // Back to where sign-in was asked for, like another app's "Sign in with Amethyst". Only paths on this site.
       const next = new URLSearchParams(window.location.search).get("next");
       if (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")) { window.location.assign(next); return; }
-      const user = await fetch("/api/user").then((r) => (r.ok ? r.json() : null));
-      router.push(user?.isAdmin ? "/dashboard" : "/hub");
+      const [user, site] = await Promise.all([
+        fetch("/api/user").then((r) => (r.ok ? r.json() : null)),
+        fetch("/api/site-config").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+      // A private site's main page is the Hub, for admins too (the dashboard is one click from it).
+      router.push(user?.isAdmin && site?.site_mode !== "private" ? "/dashboard" : "/hub");
     } else {
       setError((await res.json()).message || "Login failed");
     }

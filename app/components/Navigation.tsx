@@ -52,8 +52,8 @@ export default function Navigation() {
     </nav>
 
     <TabBar tabs={[
-      { label: "Home", icon: "home", href: "/", active: pathname === "/" },
-      { label: "Projects", icon: "box", href: "/projects", active: pathname.startsWith("/projects") },
+      ...(!priv ? [{ label: "Home", icon: "home", href: "/", active: pathname === "/" }] : []),
+      ...(!priv || isLoggedIn ? [{ label: "Projects", icon: "box", href: "/projects", active: pathname.startsWith("/projects") }] : []),
       ...(isLoggedIn ? [{ label: "Hub", icon: "grid", href: "/hub", active: pathname.startsWith("/hub") }] : []),
       ...(isAdmin ? [{ label: "Dashboard", icon: "gauge", href: "/dashboard" }] : []),
     ]} />

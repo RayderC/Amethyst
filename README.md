@@ -16,7 +16,7 @@ A self-hosted personal portfolio built for makers, welders, and fabricators. Pos
 - **Fully responsive** — Works on desktop and mobile. The admin dashboard has a slide-out drawer on small screens.
 
 ### Admin Dashboard
-- **System** — update notice (checks Docker Hub once a day, sends nothing about you), shared login, backups, and your recent sign-ins with **Sign out everywhere else**.
+- **System** — **Public or private site** (private: visitors only get the sign-in page; home, projects and their pictures need an account), update notice (checks Docker Hub once a day, sends nothing about you), shared login, backups, and your recent sign-ins with **Sign out everywhere else**.
 - **Backups** — a copy of the database every night (the last 7, in `/data/backups`), plus **Download backup** (database and uploaded pictures in one `.tar`) and restore from a file or a saved copy. A copy is saved before every restore, so it can be undone.
 - **Projects** — Create, edit, and delete projects. Upload thumbnail and gallery photos directly (no external hosting needed). YouTube URL auto-parses into an embed.
 - **Home Page Editor** — Change your name, badge text, hero lines, bio, skills list, email, and GitHub link. Updates the live site instantly.
@@ -26,9 +26,11 @@ A self-hosted personal portfolio built for makers, welders, and fabricators. Pos
 ### Access Levels
 | Page | Public | Logged-in User | Admin |
 |---|---|---|---|
-| Home, Projects | ✓ | ✓ | ✓ |
+| Home, Projects | ✓ (public site) / — (private site) | ✓ | ✓ |
 | Hub | — | ✓ | ✓ |
 | Dashboard | — | — | ✓ |
+
+On a **private** site there is no home page: signed-out visitors are sent to sign in, admins land on the dashboard and everyone else on the Hub. Switch it under **Dashboard → System → Who can see this site**. Sign in with Amethyst keeps working for your apps either way.
 
 ---
 

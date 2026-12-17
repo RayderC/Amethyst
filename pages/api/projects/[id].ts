@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import db from "../../../lib/db";
 import { getApiSession } from "../../../lib/auth";
+import { isPrivate } from "../../../lib/siteMode";
 import { checkCsrf } from "../../../lib/csrf";
 import { cleanProject, type Project } from "./index";
 
@@ -9,6 +10,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!Number.isInteger(id)) return res.status(400).json({ message: "Invalid id" });
 
   if (req.method === "GET") {
+    if (isPrivate() && !(await getApiSession(req, res)).user) return res.status(401).json({ message: "Sign in first" });
     const project = db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as Project | undefined;
     if (!project) return res.status(404).json({ message: "Not found" });
     return res.json(project);

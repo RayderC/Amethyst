@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next'
 import { getSiteConfig } from '@/lib/db'
 import { siteConfig as defaults } from '@/lib/siteConfig'
+import { isPrivate } from '@/lib/siteMode'
 
 export default function manifest(): MetadataRoute.Manifest {
   const raw = getSiteConfig()
   const name = raw.name || defaults.name
-  const bio  = raw.bio  || defaults.bio
+  const bio  = isPrivate() ? name : raw.bio || defaults.bio
 
   return {
     name,

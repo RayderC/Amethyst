@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import db from "../../../lib/db";
 import { getApiSession } from "../../../lib/auth";
+import { isPrivate } from "../../../lib/siteMode";
 import { linkOrEmpty } from "../../../lib/url";
 import { checkCsrf } from "../../../lib/csrf";
 
@@ -66,6 +67,7 @@ function uniqueSlug(title: string): string {
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
+    if (isPrivate() && !(await getApiSession(req, res)).user) return res.status(401).json({ message: "Sign in first" });
     const projects = db
       .prepare("SELECT * FROM projects ORDER BY created_at DESC")
       .all() as Project[];

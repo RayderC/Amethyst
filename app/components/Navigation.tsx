@@ -11,6 +11,7 @@ export default function Navigation() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [siteName, setSiteName] = useState(defaults.name);
+  const [priv, setPriv] = useState(false);
 
   useEffect(() => {
     fetch("/api/user")
@@ -23,7 +24,7 @@ export default function Navigation() {
 
     fetch("/api/site-config")
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (data?.name) setSiteName(data.name); })
+      .then((data) => { if (data?.name) setSiteName(data.name); setPriv(data?.site_mode === "private"); })
       .catch(() => {});
   }, []);
 
@@ -34,8 +35,8 @@ export default function Navigation() {
         <Link href="/" className="nav-logo">{siteName}</Link>
 
         <div className="nav-links">
-          <Link href="/" className={`nav-link${pathname === "/" ? " active" : ""}`}>Home</Link>
-          <Link href="/projects" className={`nav-link${pathname.startsWith("/projects") ? " active" : ""}`}>Projects</Link>
+          {!priv && <Link href="/" className={`nav-link${pathname === "/" ? " active" : ""}`}>Home</Link>}
+          {(!priv || isLoggedIn) && <Link href="/projects" className={`nav-link${pathname.startsWith("/projects") ? " active" : ""}`}>Projects</Link>}
           {isLoggedIn && (
             <Link href="/hub" className={`nav-link${pathname.startsWith("/hub") ? " active" : ""}`}>Hub</Link>
           )}

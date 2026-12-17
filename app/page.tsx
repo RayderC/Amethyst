@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { isPrivate, pageUser } from "@/lib/siteMode";
 import Navigation from "./components/Navigation";
 import ProjectCard, { type Project } from "./components/ProjectCard";
 import FooterAuth from "./components/FooterAuth";
@@ -17,7 +19,12 @@ function getFeaturedProjects(): Project[] {
   }
 }
 
-export default function Home() {
+export default async function Home() {
+  // A private site has no home page: signed in, you go to your dashboard or hub; otherwise to sign in.
+  if (isPrivate()) {
+    const user = await pageUser();
+    redirect(user ? (user.isAdmin ? "/dashboard" : "/hub") : "/login");
+  }
   const featured = getFeaturedProjects();
   const raw = getSiteConfig();
 

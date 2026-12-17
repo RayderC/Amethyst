@@ -11,9 +11,10 @@ export default function SystemPage() {
       <div className="dash-header">
         <div>
           <h1 className="dash-title">System</h1>
-          <p className="dash-subtitle">Server health, updates, backups, shared login and sign-ins.</p>
+          <p className="dash-subtitle">Who can see the site, server health, updates, backups, shared login and sign-ins.</p>
         </div>
       </div>
+      <SiteModeCard />
       <UpdateNotice />
       <HealthCard />
       <SsoCard />
@@ -68,6 +69,38 @@ function SsoCard() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+
+/** Public: the home page and projects are for everyone. Private: visitors only get the sign-in page. */
+function SiteModeCard() {
+  const [mode, setMode] = useState<"public" | "private" | null>(null);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    fetch("/api/site-config").then(r => (r.ok ? r.json() : null)).then(d => setMode(d?.site_mode === "private" ? "private" : "public")).catch(() => {});
+  }, []);
+  async function set(m: "public" | "private") {
+    setMsg("");
+    const r = await fetch("/api/site-config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site_mode: m }) });
+    if (r.ok) { setMode(m); setMsg(m === "private" ? "Private: visitors now only see the sign-in page." : "Public: the home page and projects are open to everyone again."); }
+    else setMsg((await r.json().catch(() => ({}))).message || "Couldn't change it");
+  }
+  if (!mode) return null;
+  return (
+    <div className="card ops-card" id="visibility">
+      <div className="ops-head"><h2 className="ops-title">Who can see this site</h2><span className={`ops-badge${mode === "public" ? " on" : ""}`}>{mode === "public" ? "Public" : "Private"}</span></div>
+      <p className="ops-hint">
+        <b>Public</b>: anyone can see your home page and projects. <b>Private</b>: there is no home page; visitors only get the sign-in
+        page, and the home page, projects and their pictures need an account. Signed in, admins land on this dashboard and everyone
+        else on their Hub. Sign in with Amethyst keeps working for your apps either way.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className={`btn btn-sm ${mode === "public" ? "btn-primary" : "btn-ghost"}`} onClick={() => set("public")} aria-pressed={mode === "public"}>Public</button>
+        <button type="button" className={`btn btn-sm ${mode === "private" ? "btn-primary" : "btn-ghost"}`} onClick={() => set("private")} aria-pressed={mode === "private"}>Private</button>
+      </div>
+      {msg && <p className="ops-hint" role="status" style={{ marginTop: 10 }}>{msg}</p>}
     </div>
   );
 }

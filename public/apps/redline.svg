@@ -1,17 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="35%" r="80%"><stop offset="0" stop-color="#1d1430"/><stop offset="1" stop-color="#0a0a12"/></radialGradient>
-    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a3a"/><stop offset="1" stop-color="#161622"/></linearGradient>
-    <linearGradient id="hills" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c1d95"/><stop offset="1" stop-color="#1e1033"/></linearGradient>
-    <linearGradient id="pin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c084fc"/><stop offset="1" stop-color="#7c0eb3"/></linearGradient>
+    <radialGradient id="bg" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#2a1747"/><stop offset=".55" stop-color="#140d24"/><stop offset="1" stop-color="#0a0a12"/></radialGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f472b6"/><stop offset="1" stop-color="#7c0eb3"/></linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241536"/><stop offset="1" stop-color="#120c1e"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c084fc"/><stop offset="1" stop-color="#7c0eb3"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a5f"/><stop offset="1" stop-color="#0a0a12"/></linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".45"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="card"><rect width="512" height="512" rx="104"/></clipPath>
+    <clipPath id="sunClip"><circle cx="256" cy="232" r="118"/></clipPath>
   </defs>
-  <rect width="512" height="512" rx="104" fill="url(#bg)"/>
-  <path d="M0 330 L90 262 L150 300 L240 228 L320 290 L392 240 L512 320 L512 512 L0 512 Z" fill="url(#hills)" opacity="0.9"/>
-  <path d="M232 300 L280 300 L452 512 L60 512 Z" fill="url(#road)"/>
-  <path d="M232 300 L60 512" stroke="#22d3ee" stroke-width="7" opacity="0.8"/>
-  <path d="M280 300 L452 512" stroke="#22d3ee" stroke-width="7" opacity="0.8"/>
-  <path d="M256 318 L256 340 M256 364 L256 396 M256 424 L256 470 M256 494 L256 512" stroke="#f472b6" stroke-width="10" stroke-linecap="round"/>
-  <path d="M256 60c-50 0-88 37-88 85 0 64 88 140 88 140s88-76 88-140c0-48-38-85-88-85z" fill="url(#pin)"/>
-  <circle cx="256" cy="144" r="31" fill="#0a0a12"/>
-  <circle cx="256" cy="144" r="13" fill="#22d3ee"/>
+  <g clip-path="url(#card)">
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- synthwave sun on the horizon -->
+  <g clip-path="url(#sunClip)" opacity=".9">
+    <rect x="130" y="110" width="252" height="140" fill="url(#sun)"/>
+    <rect x="130" y="196" width="252" height="7" fill="#140d24"/>
+    <rect x="130" y="214" width="252" height="9" fill="#140d24"/>
+    <rect x="130" y="233" width="252" height="11" fill="#140d24"/>
+  </g>
+  <rect x="0" y="250" width="512" height="4" fill="#a855f7" opacity=".7"/>
+  <!-- the road, coming toward you -->
+  <path d="M238 254 L274 254 L488 512 L24 512 Z" fill="url(#road)"/>
+  <path d="M238 254 L24 512 M274 254 L488 512" stroke="#22d3ee" stroke-width="8" filter="url(#glow)"/>
+  <path d="M256 262 L256 278 M256 292 L256 312" stroke="#f472b6" stroke-width="8" stroke-linecap="round"/>
+  <path d="M256 470 L256 512" stroke="#f472b6" stroke-width="13" stroke-linecap="round"/>
+  <!-- headlight beams -->
+  <path d="M168 420 L96 512 L236 512 Z M344 420 L416 512 L276 512 Z" fill="url(#beam)"/>
+  <!-- the car, front on -->
+  <rect x="148" y="400" width="46" height="56" rx="12" fill="#0a0a12"/>
+  <rect x="318" y="400" width="46" height="56" rx="12" fill="#0a0a12"/>
+  <path d="M176 352 L206 294 Q212 284 224 284 L288 284 Q300 284 306 294 L336 352 Z" fill="url(#body)"/>
+  <path d="M192 348 L215 302 Q219 296 227 296 L285 296 Q293 296 297 302 L320 348 Z" fill="url(#glass)"/>
+  <path d="M224 304 L210 336" stroke="#22d3ee" stroke-width="5" stroke-linecap="round" opacity=".7"/>
+  <rect x="126" y="342" width="260" height="84" rx="30" fill="url(#body)"/>
+  <rect x="140" y="364" width="62" height="24" rx="12" fill="#e0fbff" filter="url(#glow)"/>
+  <rect x="310" y="364" width="62" height="24" rx="12" fill="#e0fbff" filter="url(#glow)"/>
+  <rect x="218" y="368" width="76" height="30" rx="9" fill="#1d1430"/>
+  <path d="M230 378 L282 378 M230 388 L282 388" stroke="#a855f7" stroke-width="4" stroke-linecap="round"/>
+  <path d="M150 412 L362 412" stroke="#f472b6" stroke-width="6" stroke-linecap="round"/>
+  </g>
 </svg>

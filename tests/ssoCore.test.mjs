@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountForPass, signPass, verifyPass } from "../lib/ssoCore.ts";
+import { accountForPass, checkedVia, signPass, signVia, verifyPass } from "../lib/ssoCore.ts";
 
 const SECRET = "s".repeat(40);
 const want = { aud: "https://sb.example", nonce: "n".repeat(20), app: "skybit" };
@@ -96,4 +96,22 @@ test("never demotes the app's last admin", () => {
   const s = store([{ id: 1, username: "rayder", role: "admin", ext: "inst:7", roleAt: 0 }]);
   accountForPass(pass({ ext: "inst:7", role: "user", roleAt: 9 }), s);
   assert.equal(s.users[0].role, "admin");
+});
+
+test("a Hub link's signed address is trusted only with the right secret, address and age", () => {
+  const s = "k".repeat(40), o = "https://a.example.com", now = Date.now();
+  const sig = signVia(s, o, now);
+  assert.equal(checkedVia(s, o, sig, now), o);
+  assert.equal(checkedVia("j".repeat(40), o, sig, now), null);
+  assert.equal(checkedVia(s, "https://evil.example.com", sig, now), null);
+  assert.equal(checkedVia(s, o, sig, now + 8 * 86400_000), null);
+  assert.equal(checkedVia(s, o, "nonsense", now), null);
+});
+
+test("the pass carries Amethyst's address, and junk there is dropped", () => {
+  const s = "k".repeat(40), want = { aud: "https://app.example.com", nonce: "n".repeat(20), app: "x" };
+  const p = verifyPass(s, signPass(s, { sub: "a", app: "x", aud: want.aud, nonce: want.nonce, iss: "https://a.example.com" }), want);
+  assert.equal(p.iss, "https://a.example.com");
+  const q = verifyPass(s, signPass(s, { sub: "a", app: "x", aud: want.aud, nonce: want.nonce, iss: "javascript:alert(1)" }), want);
+  assert.equal(q.iss, undefined);
 });

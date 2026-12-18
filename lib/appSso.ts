@@ -1,6 +1,7 @@
 // Whether each linked app has "Sign in with Amethyst" turned on, so its Hub tile can sign you straight in.
 import type { LinkedApp } from "./linkedApps";
 import { reachableUrl } from "./health";
+import { signVia } from "./ssoCore";
 
 const cache = new Map<string, { on: boolean; at: number }>();
 const FRESH_MS = 5 * 60 * 1000;
@@ -18,10 +19,15 @@ async function ssoOn(url: string): Promise<boolean> {
   return on;
 }
 
-/** The apps, each with `openUrl`: through the app's Amethyst sign-in when it has one, else the app itself. */
-export async function withSignIn(apps: LinkedApp[]): Promise<(LinkedApp & { sso: boolean; openUrl: string })[]> {
+/**
+ * The apps, each with `openUrl`: through the app's Amethyst sign-in when it has one, else the app itself.
+ * `me` is the address Amethyst is being used at; signed with the shared secret, it tells each app where Amethyst
+ * lives now, so moving Amethyst to a new domain needs no change in the apps.
+ */
+export async function withSignIn(apps: LinkedApp[], me?: { origin: string; secret: string }): Promise<(LinkedApp & { sso: boolean; openUrl: string })[]> {
+  const via = me ? `&${new URLSearchParams({ via: me.origin, vsig: signVia(me.secret, me.origin) })}` : "";
   return Promise.all(apps.map(async a => {
     const sso = !a.hidden && await ssoOn(a.url);
-    return { ...a, sso, openUrl: sso ? `${a.url.replace(/\/+$/, "")}/api/sso?start=1` : a.url };
+    return { ...a, sso, openUrl: sso ? `${a.url.replace(/\/+$/, "")}/api/sso?start=1${via}` : a.url };
   }));
 }

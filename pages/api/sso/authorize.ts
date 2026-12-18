@@ -4,7 +4,7 @@ import { checkCsrf } from "../../../lib/csrf";
 import { getSiteConfig } from "../../../lib/db";
 import { appName, getLinkedApps, isAppKey } from "../../../lib/linkedApps";
 import { accessForApp, instanceId } from "../../../lib/appAccess";
-import { isGoodSecret, signPass } from "../../../lib/ssoCore";
+import { amethystOrigin, isGoodSecret, originFrom, signPass } from "../../../lib/ssoCore";
 
 /**
  * GET ?app&return: what the confirm page shows. POST { app, return, state }: a signed pass and where to send it.
@@ -39,6 +39,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ...(access?.access === "make" ? { create: true } : {}),
     ...(access?.appUsername ? { exact: true } : {}),
     ...(access?.role ? { role: access.role, roleAt: access.roleAt } : {}),
+    // Where Amethyst is now: the app keeps it, so it follows Amethyst to a new address by itself.
+    ...(amethystOrigin(originFrom(n => req.headers[n])) ? { iss: amethystOrigin(originFrom(n => req.headers[n]))! } : {}),
   });
   target.search = new URLSearchParams({ token, state }).toString();
   res.json({ redirect: target.toString() });

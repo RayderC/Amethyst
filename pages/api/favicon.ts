@@ -71,6 +71,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (!icon) return sendBlank(res);
   res.setHeader("Content-Type", icon.type);
-  res.setHeader("Cache-Control", "private, max-age=86400");
+  res.setHeader("Cache-Control", "private, max-age=21600");
   res.send(icon.body);
 }

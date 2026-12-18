@@ -127,7 +127,8 @@ function AppCard({ app, status }: { app: LinkedApp; status: Status | undefined }
 
 function ServiceCard({ link, status }: { link: ServiceLink; status: Status | undefined }) {
   const href = normalizeUrl(link.url);
-  const faviconSrc = link.icon_url || `/api/favicon?url=${encodeURIComponent(href)}`;
+  // The day in the address makes browsers fetch each icon fresh once a day, so a site's new icon shows up.
+  const faviconSrc = link.icon_url || `/api/favicon?url=${encodeURIComponent(href)}&d=${new Date().toISOString().slice(0, 10)}`;
   const letter = link.name.charAt(0).toUpperCase();
 
   function handleFaviconLoad(e: React.SyntheticEvent<HTMLImageElement>) {

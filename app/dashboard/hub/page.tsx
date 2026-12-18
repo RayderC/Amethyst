@@ -245,7 +245,7 @@ export default function DashboardHubPage() {
                 <tr key={link.id}>
                   <td>
                     <img
-                      src={`/api/favicon?url=${encodeURIComponent(href)}`}
+                      src={`/api/favicon?url=${encodeURIComponent(href)}&d=${new Date().toISOString().slice(0, 10)}`}
                       alt=""
                       width={20}
                       height={20}

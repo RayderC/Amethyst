@@ -41,28 +41,6 @@ export async function deleteModel(name: string) {
   if (!r.ok) throw new Error((await r.text()) || `Ollama answered ${r.status}`);
 }
 
-export const SYSTEM_PROMPT =
-  "You are Amethyst Assistant, a helpful AI running locally on the user's home server. " +
-  "Answer clearly and get to the point. Use Markdown: short paragraphs, lists where they help, and fenced code blocks with a language for code. " +
-  "When the user attaches a file, its text is included between <file> tags; base your answer on it.";
-
-export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
-
-/** The text the model sees for one stored message (attachments are kept inside content). */
-export function trimHistory(history: ChatMsg[], budgetTokens = NUM_CTX - 2048): ChatMsg[] {
-  // Keep the newest messages that fit; the system prompt always goes first.
-  const budget = budgetTokens * CHARS_PER_TOKEN - SYSTEM_PROMPT.length;
-  const kept: ChatMsg[] = [];
-  let used = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    const len = history[i].content.length;
-    if (used + len > budget && kept.length > 0) break;
-    kept.unshift(history[i]);
-    used += len;
-  }
-  return [{ role: "system", content: SYSTEM_PROMPT }, ...kept];
-}
-
 export function titleFrom(text: string): string {
   const t = text.replace(/<file[\s\S]*?<\/file>/g, "").replace(/\s+/g, " ").trim();
   if (!t) return "New chat";

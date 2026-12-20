@@ -55,7 +55,7 @@ function createSlug(title: string): string {
     .replace(/(^-|-$)/g, "");
 }
 
-function uniqueSlug(title: string): string {
+export function uniqueSlug(title: string): string {
   let slug = createSlug(title);
   let counter = 0;
   while (db.prepare("SELECT id FROM projects WHERE slug = ?").get(slug)) {

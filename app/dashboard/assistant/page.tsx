@@ -1,32 +1,77 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AiModelsCard } from "./AiModels";
 
 type ChatItem = { id: number; title: string; model: string; updated_at: string };
-type Msg = { id?: number; role: "user" | "assistant"; content: string; attachment_name?: string; thinking?: string; error?: string };
+type ToolMeta = {
+  label?: string; ok?: boolean; kind?: "read" | "change" | "question"; status?: "allowed" | "denied";
+  details?: string[]; question?: string; answer?: string; error?: string;
+};
+type Msg = {
+  id?: number; role: "user" | "assistant" | "tool"; content: string; attachment_name?: string;
+  thinking?: string; error?: string; meta?: ToolMeta;
+};
+type Pending =
+  | { kind: "approval"; tool: string; title: string; details: string[] }
+  | { kind: "question"; question: string; options: string[] };
 
 const MAX_FILE_CHARS = 40000;
-const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|ya?ml|toml|ini|conf|cfg|log|xml|html?|css|scss|js|jsx|mjs|cjs|ts|tsx|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|ps1|bat|sql|srt|vtt|env\.example|dockerfile|gitignore)$/i;
+const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|ya?ml|toml|ini|conf|cfg|log|xml|html?|css|scss|js|jsx|mjs|cjs|ts|tsx|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|ps1|bat|sql|srt|vtt)$/i;
+const ACCEPT = ".pdf,application/pdf,text/*,.md,.csv,.json,.yaml,.yml,.toml,.ini,.log,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.php,.sh,.ps1,.bat,.sql,.srt,.vtt";
+const SUGGESTIONS = [
+  { label: "Check on my server", text: "How's my server doing? Anything down or unhealthy?" },
+  { label: "Why is something broken?", text: "Something on my server isn't working. Help me figure out what." },
+  { label: "Look something up", text: "Search the web for " },
+  { label: "Help with code", text: "Help me write code that " },
+];
 
-/** Hides the attached file's text in a user message; the file shows as a chip instead. */
-const visibleText = (m: Msg) => (m.role === "user" ? m.content.replace(/\n*<file name="[^"]*">[\s\S]*<\/file>\s*$/, "").trim() : m.content);
+/** Hides an attached file's text in a user message; the file shows as a chip instead. */
+const visibleText = (m: Msg) => m.content.replace(/\n*<file name="[^"]*">[\s\S]*<\/file>\s*$/, "").trim();
+const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches;
+const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
 function CodeBlock(props: React.HTMLAttributes<HTMLPreElement>) {
   const ref = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState(false);
   return (
     <div className="ai-code">
-      <button
-        type="button"
-        className="ai-copy"
-        onClick={async () => {
-          try { await navigator.clipboard.writeText(ref.current?.innerText ?? ""); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* no clipboard */ }
-        }}
-      >{copied ? "Copied" : "Copy"}</button>
+      <button type="button" className="ai-copy" onClick={async () => {
+        try { await navigator.clipboard.writeText(ref.current?.innerText ?? ""); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* no clipboard */ }
+      }}>{copied ? "Copied" : "Copy"}</button>
       <pre ref={ref} {...props} />
+    </div>
+  );
+}
+
+function ToolRow({ m }: { m: Msg }) {
+  const t = m.meta ?? {};
+  if (t.kind === "question") {
+    return (
+      <div className="a2-step">
+        <span className="a2-step-icon q">?</span>
+        <span>{t.question} <span className="a2-step-answer">→ {t.answer || "skipped"}</span></span>
+      </div>
+    );
+  }
+  if (t.kind === "change") {
+    const denied = t.status === "denied";
+    return (
+      <div className={`a2-step change${denied ? " denied" : t.ok ? " ok" : " fail"}`}>
+        <span className="a2-step-icon">{denied ? "⊘" : t.ok ? "✓" : "✕"}</span>
+        <span>
+          <b>{denied ? "Denied" : t.ok ? "Done" : "Failed"}</b> · {t.label}
+          {!t.ok && !denied && t.error && <span className="a2-step-err"> — {t.error}</span>}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className={`a2-step${t.ok === false ? " fail" : ""}`}>
+      <span className="a2-step-icon">{t.ok === false ? "✕" : "✓"}</span>
+      <span>{t.label}</span>
     </div>
   );
 }
@@ -35,19 +80,21 @@ export default function AssistantPage() {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [chatId, setChatId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
   const [input, setInput] = useState("");
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [think, setThink] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
-  const [waiting, setWaiting] = useState(false);
   const [notice, setNotice] = useState("");
   const [showModels, setShowModels] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [status, setStatus] = useState<{ online: boolean; current: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const loadChats = useCallback(async () => {
     const r = await fetch("/api/ai/chats");
@@ -57,33 +104,74 @@ export default function AssistantPage() {
     const r = await fetch("/api/ai/models");
     if (r.ok) { const j = await r.json(); setStatus({ online: j.online, current: j.current }); }
   }, []);
+  const loadChat = useCallback(async (id: number) => {
+    const r = await fetch(`/api/ai/chats/${id}`);
+    if (!r.ok) return false;
+    const j = await r.json();
+    setMessages(j.messages);
+    setPending(j.pending);
+    return true;
+  }, []);
   useEffect(() => { loadChats(); loadStatus(); }, [loadChats, loadStatus]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
+
+  // iPhone keyboard: size the page to the part of the screen the keyboard leaves, and hide the tab bar while typing.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    const update = () => {
+      if (!vv) return;
+      root.style.setProperty("--ai-vh", `${vv.height}px`);
+      root.style.setProperty("--ai-top", `${vv.offsetTop}px`);
+    };
+    update();
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    document.body.classList.add("ai-on");
+    return () => {
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+      document.body.classList.remove("ai-on", "ai-typing");
+      root.style.removeProperty("--ai-vh");
+      root.style.removeProperty("--ai-top");
+    };
+  }, []);
+
+  // Follow new text unless the person scrolled up to read.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages, pending, busy]);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  // The box grows with what's typed, up to a limit.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [input]);
 
   const openChat = async (id: number) => {
     if (busy) return;
-    setListOpen(false);
-    setShowModels(false);
-    const r = await fetch(`/api/ai/chats/${id}`);
-    if (!r.ok) { setNotice("Couldn't open that chat."); return; }
-    const j = await r.json();
-    setChatId(id);
-    setMessages(j.messages);
-    setNotice("");
+    setListOpen(false); setShowModels(false); setNotice("");
+    stickRef.current = true;
+    if (await loadChat(id)) setChatId(id);
+    else setNotice("Couldn't open that chat.");
   };
-
   const newChat = () => {
     if (busy) return;
-    setChatId(null); setMessages([]); setNotice(""); setListOpen(false); setShowModels(false);
+    setChatId(null); setMessages([]); setPending(null); setNotice(""); setListOpen(false); setShowModels(false);
+    if (!coarse()) inputRef.current?.focus();
   };
-
   const renameChat = async (c: ChatItem) => {
     const title = prompt("Name this chat", c.title);
     if (!title?.trim()) return;
     await fetch(`/api/ai/chats/${c.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }) });
     loadChats();
   };
-
   const removeChat = async (c: ChatItem) => {
     if (!confirm(`Delete "${c.title}"?`)) return;
     await fetch(`/api/ai/chats/${c.id}`, { method: "DELETE" });
@@ -93,55 +181,49 @@ export default function AssistantPage() {
 
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
+    setNotice("");
     if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
-      setReading(true); setNotice(""); setFile(null);
+      setReading(true); setFile(null);
       try {
         const r = await fetch("/api/ai/extract", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: f });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) { setNotice(j.message || "Couldn't read that PDF."); return; }
         setFile({ name: f.name, text: j.text });
-        if (j.usedPages < j.pages) {
-          setNotice(`This PDF is long: only pages 1–${j.usedPages} of ${j.pages} fit in one message. The Assistant will only see those.`);
-        }
-      } catch {
-        setNotice("Couldn't upload that PDF.");
-      } finally {
-        setReading(false);
-      }
+        if (j.usedPages < j.pages) setNotice(`Long PDF: only pages 1–${j.usedPages} of ${j.pages} fit in one message.`);
+      } catch { setNotice("Couldn't upload that PDF."); }
+      finally { setReading(false); }
       return;
     }
-    if (!TEXT_EXT.test(f.name) && !f.type.startsWith("text/")) {
-      setNotice("Only PDFs, text and code files can be attached.");
-      return;
-    }
+    if (!TEXT_EXT.test(f.name) && !f.type.startsWith("text/")) { setNotice("Only PDFs, text and code files can be attached."); return; }
     const text = await f.text();
-    if (text.length > MAX_FILE_CHARS) { setNotice(`That file is too long (${text.length.toLocaleString()} characters, limit ${MAX_FILE_CHARS.toLocaleString()}). Paste the part you need.`); return; }
+    if (text.length > MAX_FILE_CHARS) { setNotice(`That file is too long (${text.length.toLocaleString()} characters, limit ${MAX_FILE_CHARS.toLocaleString()}).`); return; }
     setFile({ name: f.name, text });
-    setNotice("");
   };
 
-  const send = async () => {
-    const text = input.trim();
-    if ((!text && !file) || busy || reading) return;
-    const att = file;
-    const userMsg: Msg = { role: "user", content: text || "Summarize this file.", attachment_name: att?.name };
-    setMessages((m) => [...m, userMsg, { role: "assistant", content: "" }]);
-    setInput(""); setFile(null); setNotice(""); setBusy(true); setWaiting(true);
-
+  /** Sends a message or a decision and follows the streamed reply. */
+  const stream = async (payload: object, optimistic: Msg[]) => {
+    setMessages((m) => [...m, ...optimistic]);
+    setPending(null); setBusy(true); setNotice("");
+    stickRef.current = true;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    const patchLast = (fn: (m: Msg) => Msg) => setMessages((all) => [...all.slice(0, -1), fn(all[all.length - 1])]);
-
+    let id = chatId;
+    let failure = "";
+    const patchLast = (fn: (m: Msg) => Msg) =>
+      setMessages((all) => {
+        const i = all.length - 1;
+        if (i < 0 || all[i].role !== "assistant") return [...all, fn({ role: "assistant", content: "" })];
+        return [...all.slice(0, i), fn(all[i])];
+      });
     try {
       const r = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId, message: text, attachment: att ?? undefined, think }),
-        signal: ctrl.signal,
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chatId, think, ...payload }), signal: ctrl.signal,
       });
       if (!r.ok || !r.body) {
         const j = await r.json().catch(() => ({}));
-        patchLast((m) => ({ ...m, error: j.message || "Something went wrong." }));
+        failure = j.message || "Something went wrong.";
+        patchLast((m) => ({ ...m, error: failure }));
         return;
       }
       const reader = r.body.getReader();
@@ -153,143 +235,193 @@ export default function AssistantPage() {
         buf += dec.decode(value, { stream: true });
         let nl: number;
         while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl);
-          buf = buf.slice(nl + 1);
+          const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
-          if (ev.type === "chat") {
-            if (!chatId) { setChatId(ev.id); loadChats(); }
-          } else if (ev.type === "think") {
-            setWaiting(false);
-            patchLast((m) => ({ ...m, thinking: (m.thinking ?? "") + ev.t }));
-          } else if (ev.type === "text") {
-            setWaiting(false);
-            patchLast((m) => ({ ...m, content: m.content + ev.t }));
-          } else if (ev.type === "error") {
-            patchLast((m) => ({ ...m, error: ev.message }));
-          }
+          if (ev.type === "chat") { if (!id) { id = ev.id; setChatId(ev.id); loadChats(); } }
+          else if (ev.type === "assistant_start") setMessages((all) => [...all, { role: "assistant", content: "" }]);
+          else if (ev.type === "think") patchLast((m) => ({ ...m, thinking: (m.thinking ?? "") + ev.t }));
+          else if (ev.type === "text") patchLast((m) => ({ ...m, content: m.content + ev.t }));
+          else if (ev.type === "tool") setMessages((all) => [...all, { role: "tool", content: "", meta: { label: ev.label, ok: ev.ok } }]);
+          else if (ev.type === "pending") setPending(ev.pending);
+          else if (ev.type === "error") { failure = ev.message; patchLast((m) => ({ ...m, error: ev.message })); }
         }
       }
     } catch (e) {
-      if ((e as Error).name !== "AbortError") patchLast((m) => ({ ...m, error: "Lost the connection to the server." }));
+      if ((e as Error).name !== "AbortError") { failure = "Lost the connection to the server."; patchLast((m) => ({ ...m, error: failure })); }
     } finally {
-      setBusy(false); setWaiting(false);
+      setBusy(false);
       abortRef.current = null;
-      // Drop an empty answer bubble (stopped before any text).
-      setMessages((all) => {
-        const last = all[all.length - 1];
-        return last?.role === "assistant" && !last.content && !last.error && !last.thinking ? all.slice(0, -1) : all;
-      });
+      // The saved chat is the record: reload it so steps show their final state, keeping any error in view.
+      if (id && (await loadChat(id)) && failure) setMessages((m) => [...m, { role: "assistant", content: "", error: failure }]);
       loadChats();
     }
   };
 
+  const send = () => {
+    const text = input.trim();
+    if ((!text && !file) || busy || reading) return;
+    if (coarse()) inputRef.current?.blur();
+    // With a question waiting, what's typed is the answer.
+    if (pending?.kind === "question" && !file) {
+      setInput("");
+      stream({ decision: { answer: text } }, []);
+      return;
+    }
+    const att = file;
+    setInput(""); setFile(null);
+    stream({ message: text, attachment: att ?? undefined }, [{ role: "user", content: text || "Summarize this file.", attachment_name: att?.name }]);
+  };
+  const decide = (allow: boolean) => stream({ decision: { allow } }, []);
+  const answer = (a: string) => stream({ decision: { answer: a } }, []);
   const stop = () => abortRef.current?.abort();
+
   const current = chats.find((c) => c.id === chatId);
+  const last = messages[messages.length - 1];
+  const waitingForFirstWord = busy && (!last || last.role !== "assistant" || (!last.content && !last.thinking && !last.error));
 
   return (
-    <div className="ai-page">
-      <aside className={`ai-list${listOpen ? " open" : ""}`}>
-        <button type="button" className="btn btn-primary btn-sm ai-new" onClick={newChat} disabled={busy}>+ New chat</button>
-        <div className="ai-list-items">
-          {chats.length === 0 && <p className="ai-empty-list">No chats yet.</p>}
+    <div className="a2">
+      <aside className={`a2-side${listOpen ? " open" : ""}`}>
+        <button type="button" className="a2-newchat" onClick={newChat} disabled={busy}><span>＋</span> New chat</button>
+        <p className="a2-side-label">Recent</p>
+        <div className="a2-side-list">
+          {chats.length === 0 && <p className="a2-side-empty">No chats yet.</p>}
           {chats.map((c) => (
-            <div key={c.id} className={`ai-list-item${c.id === chatId ? " active" : ""}`}>
-              <button type="button" className="ai-list-title" onClick={() => openChat(c.id)} title={c.title}>{c.title}</button>
-              <button type="button" className="ai-list-act" onClick={() => renameChat(c)} aria-label="Rename">✎</button>
-              <button type="button" className="ai-list-act" onClick={() => removeChat(c)} aria-label="Delete">✕</button>
+            <div key={c.id} className={`a2-side-item${c.id === chatId ? " active" : ""}`}>
+              <button type="button" className="a2-side-title" onClick={() => openChat(c.id)} title={c.title}>{c.title}</button>
+              <button type="button" className="a2-side-act" onClick={() => renameChat(c)} aria-label="Rename">✎</button>
+              <button type="button" className="a2-side-act" onClick={() => removeChat(c)} aria-label="Delete">✕</button>
             </div>
           ))}
         </div>
-        <button type="button" className={`btn btn-ghost btn-sm ai-models-btn${showModels ? " active" : ""}`} onClick={() => { setShowModels(!showModels); setListOpen(false); }}>
-          ⚙ Models
+        <button type="button" className={`a2-side-models${showModels ? " active" : ""}`} onClick={() => { setShowModels(!showModels); setListOpen(false); }}>
+          ⚙ Models{status ? <span>{status.current}</span> : null}
         </button>
       </aside>
-      {listOpen && <div className="ai-list-backdrop" onClick={() => setListOpen(false)} />}
+      {listOpen && <div className="a2-backdrop" onClick={() => setListOpen(false)} />}
 
-      <section className="ai-main">
-        <div className="ai-top">
-          <button type="button" className="btn btn-ghost btn-sm ai-list-toggle" onClick={() => setListOpen(true)}>☰ Chats</button>
-          <h1 className="ai-title">{showModels ? "Models" : current?.title ?? "Assistant"}</h1>
-          {status && (
-            <span className={`ai-status${status.online ? " on" : ""}`} title={status.online ? "AI server is up" : "AI server isn't answering"}>
-              {status.online ? status.current : "offline"}
-            </span>
-          )}
-        </div>
+      <section className="a2-main">
+        <header className="a2-top">
+          <button type="button" className="a2-icon-btn a2-menu" onClick={() => setListOpen(true)} aria-label="Chats">☰</button>
+          <h1 className="a2-title">{showModels ? "Models" : current?.title ?? "New chat"}</h1>
+          {status && <span className={`a2-dot${status.online ? " on" : ""}`} title={status.online ? `Running ${status.current}` : "AI server isn't answering"} />}
+          <button type="button" className="a2-icon-btn" onClick={newChat} disabled={busy} aria-label="New chat" title="New chat">✎</button>
+        </header>
 
         {showModels ? (
-          <AiModelsCard onChange={loadStatus} />
+          <div className="a2-scroll"><div className="a2-col"><AiModelsCard onChange={loadStatus} /></div></div>
         ) : (
           <>
-            <div className="ai-messages">
-              {messages.length === 0 && (
-                <div className="ai-welcome">
-                  <p className="ai-welcome-title">Ask anything</p>
-                  <p>Runs on your server&apos;s CPU, so answers take a moment to start and arrive at a few words a second. Nothing leaves the house.</p>
-                  <p>Attach a PDF, text or code file with 📎 to have it summarized or explained.</p>
-                </div>
-              )}
-              {messages.map((m, i) => (
-                <div key={m.id ?? `n${i}`} className={`ai-msg ${m.role}`}>
-                  {m.role === "user" ? (
-                    <>
-                      {m.attachment_name && <span className="ai-chip">📎 {m.attachment_name}</span>}
-                      <div className="ai-user-text">{visibleText(m)}</div>
-                    </>
-                  ) : (
-                    <>
+            <div className="a2-scroll" ref={scrollRef} onScroll={onScroll}>
+              <div className="a2-col">
+                {messages.length === 0 && !busy && (
+                  <div className="a2-hello">
+                    <div className="a2-hello-mark">✦</div>
+                    <h2>What can I help with?</h2>
+                    <p>I run on your server, so nothing leaves the house. I can check on the server, search the web, and manage Amethyst. I&apos;ll ask before I change anything.</p>
+                    <div className="a2-suggest">
+                      {SUGGESTIONS.map((s) => (
+                        <button key={s.label} type="button" onClick={() => { setInput(s.text); inputRef.current?.focus(); }}>{s.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {messages.map((m, i) => {
+                  if (m.role === "user") {
+                    return (
+                      <div key={m.id ?? `n${i}`} className="a2-user">
+                        {m.attachment_name && <span className="a2-chip">📎 {m.attachment_name}</span>}
+                        {visibleText(m) && <div className="a2-user-bubble">{visibleText(m)}</div>}
+                      </div>
+                    );
+                  }
+                  if (m.role === "tool") return <ToolRow key={m.id ?? `n${i}`} m={m} />;
+                  if (!m.content && !m.thinking && !m.error) return null;
+                  return (
+                    <div key={m.id ?? `n${i}`} className="a2-bot">
                       {m.thinking && (
-                        <details className="ai-think">
-                          <summary>Thinking</summary>
-                          <div>{m.thinking}</div>
-                        </details>
+                        <details className="a2-think"><summary>Thought process</summary><div>{m.thinking}</div></details>
                       )}
                       {m.content && (
                         <div className="markdown ai-md">
                           <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock }}>{m.content}</ReactMarkdown>
                         </div>
                       )}
-                      {busy && waiting && i === messages.length - 1 && <div className="ai-typing">Reading and thinking<span>…</span></div>}
-                      {m.error && <div className="ai-error">{m.error}</div>}
-                    </>
-                  )}
-                </div>
-              ))}
-              <div ref={endRef} />
-            </div>
+                      {m.error && <div className="a2-error">{m.error}</div>}
+                    </div>
+                  );
+                })}
 
-            <div className="ai-compose">
-              {notice && <div className="ai-notice">{notice}</div>}
-              {reading && <div className="ai-typing">Reading the PDF<span>…</span></div>}
-              {file && (
-                <span className="ai-chip">
-                  📎 {file.name} ({file.text.length.toLocaleString()} chars)
-                  <button type="button" onClick={() => setFile(null)} aria-label="Remove file">✕</button>
-                </span>
-              )}
-              <div className="ai-input-row">
-                <button type="button" className="btn btn-ghost btn-icon" onClick={() => fileRef.current?.click()} disabled={busy || reading} title="Attach a PDF, text or code file">📎</button>
-                <input ref={fileRef} type="file" accept=".pdf,application/pdf,text/*,.md,.csv,.json,.yaml,.yml,.toml,.ini,.log,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.php,.sh,.ps1,.bat,.sql,.srt,.vtt" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
-                <textarea
-                  className="form-textarea ai-input"
-                  rows={1}
-                  placeholder={file ? "What should I do with this file? (Enter to send)" : "Message the Assistant (Enter to send, Shift+Enter for a new line)"}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
-                  }}
-                />
-                {busy ? (
-                  <button type="button" className="btn btn-danger btn-sm" onClick={stop}>Stop</button>
-                ) : (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={(!input.trim() && !file) || reading}>Send</button>
+                {waitingForFirstWord && <div className="a2-working"><span className="a2-spark">✦</span> Working…</div>}
+
+                {pending && !busy && pending.kind === "approval" && (
+                  <div className="a2-card approve">
+                    <div className="a2-card-head">Allow this change?</div>
+                    <div className="a2-card-title">{pending.title}</div>
+                    {pending.details.length > 0 && <ul className="a2-card-details">{pending.details.map((d) => <li key={d}>{d}</li>)}</ul>}
+                    <div className="a2-card-acts">
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => decide(true)}>Allow</button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(false)}>Deny</button>
+                    </div>
+                  </div>
+                )}
+                {pending && !busy && pending.kind === "question" && (
+                  <div className="a2-card ask">
+                    <div className="a2-card-head">Question</div>
+                    <div className="a2-card-title">{pending.question}</div>
+                    {pending.options.length > 0 && (
+                      <div className="a2-card-options">
+                        {pending.options.map((o) => <button key={o} type="button" onClick={() => answer(o)}>{o}</button>)}
+                      </div>
+                    )}
+                    <p className="a2-card-hint">Or type your own answer below.</p>
+                  </div>
                 )}
               </div>
-              <label className="ai-think-toggle" title="The model reasons step by step first. Better for hard problems, but much slower on the CPU.">
-                <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} /> Think harder (slower)
-              </label>
+            </div>
+
+            <div className="a2-composer-wrap">
+              <div className="a2-col">
+                {(notice || reading) && <div className="a2-notice">{reading ? "Reading the PDF…" : notice}</div>}
+                <div className="a2-composer">
+                  {file && (
+                    <span className="a2-chip a2-chip-file">
+                      📎 {file.name}
+                      <button type="button" onClick={() => setFile(null)} aria-label="Remove file">✕</button>
+                    </span>
+                  )}
+                  <textarea
+                    ref={inputRef}
+                    className="a2-input"
+                    rows={1}
+                    placeholder={pending?.kind === "question" ? "Type your answer…" : pending?.kind === "approval" ? "Or tell me something else…" : "Message the Assistant"}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onFocus={() => { if (isPhone()) document.body.classList.add("ai-typing"); }}
+                    onBlur={() => document.body.classList.remove("ai-typing")}
+                    onKeyDown={(e) => {
+                      // On a phone, return makes a new line; the send button sends.
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !coarse()) { e.preventDefault(); send(); }
+                    }}
+                  />
+                  <div className="a2-composer-bar">
+                    <button type="button" className="a2-icon-btn" onClick={() => fileRef.current?.click()} disabled={busy || reading} title="Attach a PDF, text or code file" aria-label="Attach">📎</button>
+                    <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+                    <button type="button" className={`a2-pill${think ? " on" : ""}`} onClick={() => setThink(!think)}
+                      title="Reasons step by step first: better for hard problems, much slower on the CPU">✦ Think harder</button>
+                    <span className="a2-grow" />
+                    {busy ? (
+                      <button type="button" className="a2-send stop" onClick={stop} aria-label="Stop">■</button>
+                    ) : (
+                      <button type="button" className="a2-send" onPointerDown={(e) => e.preventDefault()} onClick={send}
+                        disabled={(!input.trim() && !file) || reading} aria-label="Send">↑</button>
+                    )}
+                  </div>
+                </div>
+                <p className="a2-foot">Runs on your server&apos;s CPU, so answers take a moment. Changes always ask first.</p>
+              </div>
             </div>
           </>
         )}

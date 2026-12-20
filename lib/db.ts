@@ -151,6 +151,16 @@ function open(): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS ai_messages_chat ON ai_messages(chat_id, id);
   `)
+  // Assistant v2 tools: an assistant turn's tool calls (JSON), a tool result's tool name and what the
+  // page shows for it (JSON), and the approval or question a chat is waiting on (JSON).
+  for (const sql of [
+    `ALTER TABLE ai_messages ADD COLUMN tool_calls TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE ai_messages ADD COLUMN tool_name TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE ai_messages ADD COLUMN meta TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE ai_chats ADD COLUMN pending TEXT NOT NULL DEFAULT ''`,
+  ]) {
+    try { db.exec(sql) } catch { /* column already exists */ }
+  }
   return db
 }
 

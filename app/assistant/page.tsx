@@ -14,7 +14,7 @@ type ToolMeta = {
 };
 type Msg = {
   id?: number; role: "user" | "assistant" | "tool"; content: string; attachment_name?: string;
-  thinking?: string; error?: string; meta?: ToolMeta;
+  thinking?: string; error?: string; meta?: ToolMeta; stopped?: boolean;
 };
 type Pending =
   | { kind: "approval"; tool: string; title: string; details: string[] }
@@ -232,6 +232,7 @@ function Assistant() {
     abortRef.current = ctrl;
     let id = chatId;
     let failure = "";
+    let stopped = false;
     const patchLast = (fn: (m: Msg) => Msg) =>
       setMessages((all) => {
         const i = all.length - 1;
@@ -271,12 +272,24 @@ function Assistant() {
         }
       }
     } catch (e) {
-      if ((e as Error).name !== "AbortError") { failure = "Lost the connection to the server."; patchLast((m) => ({ ...m, error: failure })); }
+      if ((e as Error).name === "AbortError") stopped = true;
+      else { failure = "Lost the connection to the server."; patchLast((m) => ({ ...m, error: failure })); }
     } finally {
       setBusy(false);
       abortRef.current = null;
-      // The saved chat is the record: reload it so steps show their final state, keeping any error in view.
-      if (id && (await loadChat(id)) && failure) setMessages((m) => [...m, { role: "assistant", content: "", error: failure }]);
+      if (stopped) {
+        // Stopped: keep what's on screen (the server saves the same partial reply). Reloading here would race
+        // that save and make the reply vanish from view while the AI still has it.
+        setMessages((all) => {
+          const i = all.length - 1;
+          if (i < 0 || all[i].role !== "assistant") return all;
+          if (!all[i].content.trim()) return all.slice(0, i);
+          return [...all.slice(0, i), { ...all[i], thinking: undefined, stopped: true }];
+        });
+        setPending(null);
+      }
+      // Otherwise the saved chat is the record: reload it so steps show their final state, keeping any error in view.
+      else if (id && (await loadChat(id)) && failure) setMessages((m) => [...m, { role: "assistant", content: "", error: failure }]);
       loadChats();
     }
   };
@@ -372,6 +385,7 @@ function Assistant() {
                           <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock }}>{m.content}</ReactMarkdown>
                         </div>
                       )}
+                      {m.stopped && <div className="a2-stopped">■ Stopped</div>}
                       {m.error && <div className="a2-error">{m.error}</div>}
                     </div>
                   );

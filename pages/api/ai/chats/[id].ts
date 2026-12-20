@@ -17,7 +17,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .prepare("SELECT id, role, content, attachment_name, tool_name, meta, created_at FROM ai_messages WHERE chat_id = ? ORDER BY id")
       .all(id) as { role: string; content: string; meta: string }[];
     // Tool results stay on the server; the page gets what its card shows.
-    const shown = messages.map((m) => (m.role === "tool" ? { ...m, content: "", meta: JSON.parse(m.meta || "{}") } : { ...m, meta: undefined }));
+    const shown = messages.map((m) => (m.role === "tool" ? { ...m, content: "", meta: JSON.parse(m.meta || "{}") } : { ...m, meta: undefined, stopped: m.role === "assistant" && /"stopped":true/.test(m.meta || "") || undefined }));
     res.json({ chat, messages: shown, pending: pendingView(getPending(id)) });
   } else if (req.method === "PATCH") {
     const title = String(req.body?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 100);

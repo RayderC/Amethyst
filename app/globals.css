@@ -2103,6 +2103,7 @@ body.ai-on { overflow: hidden; }
 .a2-think { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; border-left: 2px solid var(--border-bright); padding-left: 12px; }
 .a2-think summary { cursor: pointer; font-size: 12.5px; }
 .a2-think div { white-space: pre-wrap; margin-top: 6px; max-height: 260px; overflow-y: auto; }
+.a2-stopped { color: var(--text-muted); font-size: 13px; margin-top: 6px; }
 .a2-error { color: #f87171; font-size: 14px; background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
 
 .a2-step { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--text-muted); font-family: var(--font-mono); margin: -6px 0; }

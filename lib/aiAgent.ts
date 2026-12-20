@@ -49,7 +49,11 @@ function buildMessages(chatId: number) {
     if (used + len > budget && out.length > 0) break;
     used += len;
     if (r.role === "tool") out.unshift({ role: "tool", content: r.content, tool_name: r.tool_name });
-    else if (r.role === "assistant") out.unshift({ role: "assistant", content: r.content, ...(r.tool_calls ? { tool_calls: parse(r.tool_calls, []) } : {}) });
+    else if (r.role === "assistant") {
+      // A reply the person stopped: the model should know it was cut off, not finished.
+      const stopped = parse<{ stopped?: boolean }>(r.meta, {}).stopped;
+      out.unshift({ role: "assistant", content: stopped ? `${r.content}\n\n[The user stopped this reply here.]` : r.content, ...(r.tool_calls ? { tool_calls: parse(r.tool_calls, []) } : {}) });
+    }
     else out.unshift({ role: "user", content: r.content });
   }
   // A tool result needs the call before it.
@@ -202,9 +206,12 @@ export async function runAgent(chatId: number, send: Send, signal: AbortSignal, 
         }
       }
     } finally {
+      // A stopped reply keeps what was written so far, marked as stopped. Its unfinished tool calls are dropped.
+      const stopped = signal.aborted;
+      if (stopped) calls.length = 0;
       if (content.trim() || calls.length) {
-        db.prepare("INSERT INTO ai_messages (chat_id, role, content, tool_calls) VALUES (?, 'assistant', ?, ?)")
-          .run(chatId, content, calls.length ? JSON.stringify(calls) : "");
+        db.prepare("INSERT INTO ai_messages (chat_id, role, content, tool_calls, meta) VALUES (?, 'assistant', ?, ?, ?)")
+          .run(chatId, content, calls.length ? JSON.stringify(calls) : "", stopped ? JSON.stringify({ stopped: true }) : "");
         db.prepare("UPDATE ai_chats SET updated_at = datetime('now') WHERE id = ?").run(chatId);
       }
     }

@@ -42,6 +42,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: "/dashboard/new", label: "New Project", icon: "+" },
     { href: "/dashboard/home", label: "Home Page", icon: "⌂" },
     { href: "/dashboard/hub", label: "Hub", icon: "⬡" },
+    { href: "/dashboard/assistant", label: "Assistant", icon: "✦" },
     { href: "/dashboard/users", label: "Users", icon: "◉" },
     { href: "/dashboard/system", label: "System", icon: "⚙" },
   ];

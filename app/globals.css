@@ -2074,7 +2074,7 @@ body.ai-on .dashboard-main { padding: 0; overflow: hidden; }
 .a2-side-models { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 8px; border: none; background: none; color: var(--text-muted); font-size: 13px; cursor: pointer; text-align: left; }
 .a2-side-models span { margin-left: auto; font-family: var(--font-mono); font-size: 11px; opacity: 0.8; }
 .a2-side-models:hover, .a2-side-models.active { color: var(--accent-cyan); background: rgba(34, 211, 238, 0.06); }
-.a2-backdrop, .a2-menu { display: none; }
+.a2-backdrop, .a2-top .a2-menu { display: none; }
 
 .a2-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .a2-top { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
@@ -2166,7 +2166,7 @@ body.ai-on .dashboard-main { padding: 0; overflow: hidden; }
   .a2-side.open { transform: none; }
   .a2-side-act { opacity: 1; }
   .a2-backdrop { display: block; position: fixed; inset: 0; z-index: 125; background: rgba(0,0,0,0.55); }
-  .a2-menu { display: inline-flex; }
+  .a2-top .a2-menu { display: inline-flex; }
   .a2-top { padding: calc(8px + env(safe-area-inset-top)) 10px 8px; }
   .a2-col { padding: 0 14px; }
   .a2-scroll .a2-col { padding-top: 16px; }

@@ -362,13 +362,15 @@ export const TOOLS: Record<string, Tool> = {
 
   ask_user: {
     kind: "ask",
-    description: "Ask the user a question when the request is unclear or a choice is theirs. Give 2-4 short options; they can also type their own answer.",
+    description: "The ONLY way to ask the user something. Use it whenever you need a detail or a decision from them (for example: what the new name should be, which container, which project) instead of writing the question in your reply. Shows a card with 2-4 option buttons; they can also type their own answer.",
     parameters: obj({ question: S("The question"), options: { type: "array", items: { type: "string" }, description: "2-4 short answers to pick from" } }, ["question"]),
   },
 };
 
 export function toolDefs() {
-  return Object.entries(TOOLS).map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: t.parameters } }));
+  // ask_user goes first: small models pick the first fitting tool more readily.
+  const entries = Object.entries(TOOLS).sort(([a], [b]) => (a === "ask_user" ? -1 : b === "ask_user" ? 1 : 0));
+  return entries.map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: t.parameters } }));
 }
 
 /** Text the model gets back for a tool result. */

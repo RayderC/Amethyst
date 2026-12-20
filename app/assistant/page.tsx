@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useRouter } from "next/navigation";
+import Navigation from "../components/Navigation";
 import { AiModelsCard } from "./AiModels";
 
 type ChatItem = { id: number; title: string; model: string; updated_at: string };
@@ -76,7 +78,28 @@ function ToolRow({ m }: { m: Msg }) {
   );
 }
 
+/** Admins only: everyone else goes to sign in, or to the Hub. */
 export default function AssistantPage() {
+  const router = useRouter();
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    fetch("/api/user")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((u) => { if (!u) router.replace("/login"); else if (!u.isAdmin) router.replace("/hub"); else setOk(true); })
+      .catch(() => router.replace("/login"));
+  }, [router]);
+  if (!ok) {
+    return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>Verifying access…</div>;
+  }
+  return (
+    <>
+      <Navigation />
+      <Assistant />
+    </>
+  );
+}
+
+function Assistant() {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [chatId, setChatId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);

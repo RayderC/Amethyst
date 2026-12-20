@@ -40,7 +40,7 @@ export default function Navigation() {
           {isLoggedIn && (
             <Link href="/hub" className={`nav-link${pathname.startsWith("/hub") ? " active" : ""}`}>Hub</Link>
           )}
-          {isAdmin && <Link href="/dashboard/assistant" className="nav-link">Assistant</Link>}
+          {isAdmin && <Link href="/assistant" className={`nav-link${pathname.startsWith("/assistant") ? " active" : ""}`}>Assistant</Link>}
           {isAdmin && (
             <Link href="/dashboard" className={`nav-link${pathname.startsWith("/dashboard") ? " active" : ""}`}>
               Dashboard
@@ -56,7 +56,7 @@ export default function Navigation() {
       ...(!priv ? [{ label: "Home", icon: "home", href: "/", active: pathname === "/" }] : []),
       ...(!priv || isLoggedIn ? [{ label: "Projects", icon: "box", href: "/projects", active: pathname.startsWith("/projects") }] : []),
       ...(isLoggedIn ? [{ label: "Hub", icon: "grid", href: "/hub", active: pathname.startsWith("/hub") }] : []),
-      ...(isAdmin ? [{ label: "Assistant", icon: "spark", href: "/dashboard/assistant" }] : []),
+      ...(isAdmin ? [{ label: "Assistant", icon: "spark", href: "/assistant", active: pathname.startsWith("/assistant") }] : []),
       ...(isAdmin ? [{ label: "Dashboard", icon: "gauge", href: "/dashboard" }] : []),
     ]} />
     </>

@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["better-sqlite3"],
   transpilePackages: ["react-markdown", "remark-gfm"],
+  async redirects() {
+    // The Assistant moved out of the admin dashboard to its own page.
+    return [{ source: "/dashboard/assistant", destination: "/assistant", permanent: false }];
+  },
   async headers() {
     const hub = [...securityHeaders.filter(h => h.key !== "Content-Security-Policy"), { key: "Content-Security-Policy", value: csp(true) }];
     return [

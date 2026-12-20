@@ -42,7 +42,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: "/dashboard/new", label: "New Project", icon: "+" },
     { href: "/dashboard/home", label: "Home Page", icon: "⌂" },
     { href: "/dashboard/hub", label: "Hub", icon: "⬡" },
-    { href: "/dashboard/assistant", label: "Assistant", icon: "✦" },
     { href: "/dashboard/users", label: "Users", icon: "◉" },
     { href: "/dashboard/system", label: "System", icon: "⚙" },
   ];
@@ -100,7 +99,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { label: "New", icon: "plus", href: "/dashboard/new", active: pathname === "/dashboard/new" },
         { label: "Home Page", icon: "edit", href: "/dashboard/home", active: pathname === "/dashboard/home" },
         { label: "Hub", icon: "grid", href: "/dashboard/hub", active: pathname === "/dashboard/hub" },
-        { label: "Assistant", icon: "spark", href: "/dashboard/assistant", active: pathname === "/dashboard/assistant" },
         { label: "More", icon: "menu", active: menuOpen, onClick: () => setMenuOpen(true) },
       ]} />
     </div>

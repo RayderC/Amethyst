@@ -2053,9 +2053,9 @@ body > * { position: relative; z-index: 2; }
 .ai-progress-bar div { height: 100%; background: linear-gradient(90deg, var(--primary-light), var(--accent-cyan)); transition: width 0.3s; }
 .ai-model-msg { margin-top: 12px; font-size: 13px; color: var(--accent-cyan); }
 
-/* The page fills the space beside the dashboard menu. */
-body.ai-on .dashboard-main { padding: 0; overflow: hidden; }
-.a2 { display: grid; grid-template-columns: 260px 1fr; height: 100dvh; background: var(--bg, #0a0a0f); }
+/* Its own page under the site's top bar, filling the rest of the screen. */
+body.ai-on { overflow: hidden; }
+.a2 { display: grid; grid-template-columns: 260px 1fr; height: calc(100dvh - 65px - env(safe-area-inset-top)); background: var(--bg, #0a0a0f); position: relative; z-index: 1; }
 
 .a2-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 16px 12px; border-right: 1px solid var(--border); background: var(--surface); }
 .a2-newchat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-bright); background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -2153,7 +2153,7 @@ body.ai-on .dashboard-main { padding: 0; overflow: hidden; }
 
 @media (max-width: 900px) {
   /* A fixed page sized to what the keyboard leaves visible, so nothing jumps when it opens. */
-  body.ai-on { overflow: hidden; overscroll-behavior: none; }
+  body.ai-on { overscroll-behavior: none; }
   .a2 {
     --ai-bar: calc(72px + env(safe-area-inset-bottom));
     position: fixed; left: 0; right: 0; top: var(--ai-top, 0px); z-index: 121; /* above the tab bar (120) so the chat drawer covers it; below the dashboard menu (149+) */

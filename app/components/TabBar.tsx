@@ -11,6 +11,7 @@ const ICONS: Record<string, string> = {
   plus: "M12 5v14M5 12h14",
   edit: "M4 20h4L19 9l-4-4L4 16z",
   menu: "M3 6h18M3 12h18M3 18h18",
+  spark: "M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
 };
 
 export type Tab = { label: string; icon: string; href?: string; active?: boolean; onClick?: () => void };

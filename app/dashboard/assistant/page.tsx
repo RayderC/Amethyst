@@ -39,6 +39,7 @@ export default function AssistantPage() {
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [think, setThink] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [notice, setNotice] = useState("");
   const [showModels, setShowModels] = useState(false);
@@ -92,10 +93,25 @@ export default function AssistantPage() {
 
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
+    if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
+      setReading(true); setNotice(""); setFile(null);
+      try {
+        const r = await fetch("/api/ai/extract", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: f });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { setNotice(j.message || "Couldn't read that PDF."); return; }
+        setFile({ name: f.name, text: j.text });
+        if (j.usedPages < j.pages) {
+          setNotice(`This PDF is long: only pages 1–${j.usedPages} of ${j.pages} fit in one message. The Assistant will only see those.`);
+        }
+      } catch {
+        setNotice("Couldn't upload that PDF.");
+      } finally {
+        setReading(false);
+      }
+      return;
+    }
     if (!TEXT_EXT.test(f.name) && !f.type.startsWith("text/")) {
-      setNotice(f.name.toLowerCase().endsWith(".pdf")
-        ? "PDFs can't be read yet. Open it, copy the text and paste it in."
-        : "Only text and code files can be attached.");
+      setNotice("Only PDFs, text and code files can be attached.");
       return;
     }
     const text = await f.text();
@@ -106,7 +122,7 @@ export default function AssistantPage() {
 
   const send = async () => {
     const text = input.trim();
-    if ((!text && !file) || busy) return;
+    if ((!text && !file) || busy || reading) return;
     const att = file;
     const userMsg: Msg = { role: "user", content: text || "Summarize this file.", attachment_name: att?.name };
     setMessages((m) => [...m, userMsg, { role: "assistant", content: "" }]);
@@ -211,7 +227,7 @@ export default function AssistantPage() {
                 <div className="ai-welcome">
                   <p className="ai-welcome-title">Ask anything</p>
                   <p>Runs on your server&apos;s CPU, so answers take a moment to start and arrive at a few words a second. Nothing leaves the house.</p>
-                  <p>Attach a text or code file with 📎 to have it summarized or explained.</p>
+                  <p>Attach a PDF, text or code file with 📎 to have it summarized or explained.</p>
                 </div>
               )}
               {messages.map((m, i) => (
@@ -245,6 +261,7 @@ export default function AssistantPage() {
 
             <div className="ai-compose">
               {notice && <div className="ai-notice">{notice}</div>}
+              {reading && <div className="ai-typing">Reading the PDF<span>…</span></div>}
               {file && (
                 <span className="ai-chip">
                   📎 {file.name} ({file.text.length.toLocaleString()} chars)
@@ -252,8 +269,8 @@ export default function AssistantPage() {
                 </span>
               )}
               <div className="ai-input-row">
-                <button type="button" className="btn btn-ghost btn-icon" onClick={() => fileRef.current?.click()} disabled={busy} title="Attach a text or code file">📎</button>
-                <input ref={fileRef} type="file" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+                <button type="button" className="btn btn-ghost btn-icon" onClick={() => fileRef.current?.click()} disabled={busy || reading} title="Attach a PDF, text or code file">📎</button>
+                <input ref={fileRef} type="file" accept=".pdf,application/pdf,text/*,.md,.csv,.json,.yaml,.yml,.toml,.ini,.log,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.php,.sh,.ps1,.bat,.sql,.srt,.vtt" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
                 <textarea
                   className="form-textarea ai-input"
                   rows={1}
@@ -267,7 +284,7 @@ export default function AssistantPage() {
                 {busy ? (
                   <button type="button" className="btn btn-danger btn-sm" onClick={stop}>Stop</button>
                 ) : (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={!input.trim() && !file}>Send</button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={(!input.trim() && !file) || reading}>Send</button>
                 )}
               </div>
               <label className="ai-think-toggle" title="The model reasons step by step first. Better for hard problems, but much slower on the CPU.">

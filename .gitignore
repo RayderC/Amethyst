@@ -42,7 +42,8 @@ yarn-error.log*
 next-env.d.ts
 
 
-amethyst.db
+*.db
+*.db-*
 
 # uploaded images
 /public/uploads/

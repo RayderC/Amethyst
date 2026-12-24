@@ -81,7 +81,7 @@ export function AiModelsCard({ onChange }: { onChange?: () => void }) {
           <h2 className="ops-title">Installed models</h2>
           <span className={`ops-badge${state.online ? " on" : ""}`}>{state.online ? "AI server up" : "AI server offline"}</span>
         </div>
-        {!state.online && <p className="ops-hint">The Ollama container isn&apos;t answering. Check it in Portainer (stack amethyst, container ollama).</p>}
+        {!state.online && <p className="ops-hint">The Ollama container isn&apos;t answering. Check that Ollama is running, and that OLLAMA_URL points at it if you changed it.</p>}
         {state.models.length === 0 && state.online && <p className="ops-hint">No models yet. Download one below.</p>}
         <div className="ai-model-rows">
           {state.models.map((m) => (

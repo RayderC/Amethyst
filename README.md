@@ -50,6 +50,10 @@ docker run -d \
 
 Then open `http://your-server:3000/setup` to create your admin account.
 
+**Create the admin account before you put it on the internet.** Until one exists, whoever opens the site first becomes the admin.
+
+The Docker image is for 64-bit Intel and AMD machines (`linux/amd64`). On ARM, such as a Raspberry Pi, build it yourself with `docker build -t amethyst .` from a copy of this repo; that hasn't been tested.
+
 ---
 
 ## Docker Compose
@@ -79,7 +83,7 @@ All variables are optional. The app runs out of the box with no configuration.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SESSION_SECRET` | auto-generated | Cookie encryption key (min 32 chars). **Recommended in production** — keeps sessions alive across container restarts. |
+| `SESSION_SECRET` | auto-generated | Cookie encryption key (min 32 chars). If unset, a random one is made and kept in `/data`, so sign-ins survive restarts. |
 | `DATABASE_PATH` | `/data/amethyst.db` | Path to the SQLite database inside the container. |
 | `SESSION_COOKIE_SECURE` | (unset) | Unset: the login cookie is secure whenever the request came over HTTPS (X-Forwarded-Proto), so LAN http sign-in still works. `true`/`false` forces it. |
 
@@ -94,11 +98,38 @@ services:
     ports:
       - 3000:3000
     environment:
-      - SESSION_SECRET=your_random_secret_string_at_least_32_chars
+      - SESSION_SECRET=   # paste the output of: openssl rand -hex 32
     volumes:
       - ./data:/data
       - ./uploads:/app/public/uploads
 ```
+
+### Optional: the assistant
+
+Admins get an **Assistant** page that chats with an AI model running on your own hardware through [Ollama](https://ollama.com). Without Ollama the page just says it isn't answering, and the rest of Amethyst works normally.
+
+1. Run Ollama where Amethyst can reach it. The easiest way is a container in the same compose file:
+
+   ```yaml
+     ollama:
+       image: ollama/ollama:latest
+       container_name: ollama
+       restart: always
+       volumes:
+         - ./ollama:/root/.ollama
+   ```
+
+2. Open the Assistant's model settings and download a model. The default, `qwen3:14b`, needs about 12 GB of free memory. Pick a smaller one, such as `qwen3:4b`, on a small server.
+
+| Variable | Default | Description |
+|---|---|---|
+| `OLLAMA_URL` | `http://ollama:11434` | Where Ollama is |
+| `SEARXNG_URL` | unset | A [SearXNG](https://github.com/searxng/searxng) address with JSON output on, for web search |
+| `AI_DOCKER_URL`, `AI_DOCKER_TOKEN` | unset | A small private service that lists and restarts containers. It isn't part of this repo, so leave these unset |
+
+### Optional: disk health
+
+The **Server health** card shows whether your apps answer. To add disk health, copy `scripts/disk-health.sh` to the server that has the disks, install `smartmontools`, and run it every hour as root with Amethyst's data folder as its argument. The script's first lines have a ready-made cron line.
 
 ---
 
@@ -181,7 +212,7 @@ Open [http://localhost:3000](http://localhost:3000), then navigate to `/setup` t
 | Auth | [iron-session](https://github.com/vvo/iron-session) (encrypted cookie sessions) |
 | Markdown | [react-markdown](https://github.com/remarkjs/react-markdown) + remark-gfm |
 | Styling | Custom CSS with CSS custom properties |
-| Container | Docker (multi-platform: `linux/amd64`, `linux/arm64`) |
+| Container | Docker (`linux/amd64`) |
 
 ---
 

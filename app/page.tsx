@@ -31,8 +31,8 @@ export default async function Home() {
   const cfg = {
     name:       raw.name       || defaults.name,
     badge:      raw.badge_title || defaults.title,
-    heroLine1:  raw.hero_line1  || "I build, weld,",
-    heroLine2:  raw.hero_line2  || "and fabricate.",
+    heroLine1:  raw.hero_line1  || defaults.heroLine1,
+    heroLine2:  raw.hero_line2  || defaults.heroLine2,
     bio:        raw.bio        || defaults.bio,
     skills:     raw.skills     ? (JSON.parse(raw.skills) as string[]) : defaults.skills,
     email:      raw.email      || defaults.email,
@@ -53,7 +53,7 @@ export default async function Home() {
           </div>
 
           <h1 className="hero-title">
-            Hi, I&apos;m{" "}
+            {raw.name ? <>Hi, I&apos;m</> : "Welcome to"}{" "}
             <span className="gradient-text">{cfg.name}</span>
             <span style={{ display: "block" }}>{cfg.heroLine1}</span>
             <span style={{ display: "block" }}>{cfg.heroLine2}</span>
@@ -84,24 +84,28 @@ export default async function Home() {
             <h2 className="section-title">Who I am</h2>
             <div className="about-text">
               <p>{cfg.bio}</p>
-              <p style={{ marginTop: "16px" }}>
-                Always working on something new. Reach me at{" "}
-                <a href={`mailto:${cfg.email}`} style={{ color: "var(--primary-light)" }}>
-                  {cfg.email}
-                </a>
-                .
-              </p>
+              {cfg.email && (
+                <p style={{ marginTop: "16px" }}>
+                  Always working on something new. Reach me at{" "}
+                  <a href={`mailto:${cfg.email}`} style={{ color: "var(--primary-light)" }}>
+                    {cfg.email}
+                  </a>
+                  .
+                </p>
+              )}
             </div>
           </div>
 
-          <div>
-            <p className="skills-heading">What I work with</p>
-            <div className="skills-wrap">
-              {cfg.skills.map((s) => (
-                <span key={s} className="skill-chip">{s}</span>
-              ))}
+          {cfg.skills.length > 0 && (
+            <div>
+              <p className="skills-heading">What I work with</p>
+              <div className="skills-wrap">
+                {cfg.skills.map((s) => (
+                  <span key={s} className="skill-chip">{s}</span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -144,9 +148,11 @@ export default async function Home() {
       <footer className="site-footer">
         <p style={{ fontSize: "13px", color: "var(--text-subtle)" }}>
           Built by{" "}
-          <a href={cfg.github} target="_blank" rel="noopener noreferrer" style={{ color: "var(--primary-light)" }}>
-            {cfg.name}
-          </a>
+          {cfg.github ? (
+            <a href={cfg.github} target="_blank" rel="noopener noreferrer" style={{ color: "var(--primary-light)" }}>
+              {cfg.name}
+            </a>
+          ) : cfg.name}
         </p>
         <FooterAuth />
       </footer>

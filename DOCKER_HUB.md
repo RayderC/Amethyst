@@ -74,7 +74,7 @@ All variables are optional. The app works out of the box with no configuration.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SESSION_SECRET` | auto-generated | Cookie encryption key (min 32 chars). **Set this in production** to keep sessions across container restarts. |
+| `SESSION_SECRET` | auto-generated | Cookie encryption key (min 32 chars). If unset, a random one is made and kept in `/data`, so sign-ins survive restarts. |
 | `DATABASE_PATH` | `/data/amethyst.db` | SQLite database path inside the container |
 | `SESSION_COOKIE_SECURE` | (unset) | Unset: the login cookie is secure whenever the request came over HTTPS (X-Forwarded-Proto), so LAN http sign-in still works. `true`/`false` forces it. |
 
@@ -89,7 +89,7 @@ services:
     ports:
       - 3000:3000
     environment:
-      - SESSION_SECRET=your_random_secret_string_at_least_32_chars
+      - SESSION_SECRET=   # paste the output of: openssl rand -hex 32
     volumes:
       - ./data:/data
       - ./uploads:/app/public/uploads
@@ -131,7 +131,7 @@ server {
 ## First-Time Setup
 
 1. Start the container
-2. Go to `/setup` — create your admin account (only works once, before any user exists)
+2. Go to `/setup` — create your admin account (only works once, before any user exists). Do this before you put the site on the internet: whoever opens it first becomes the admin
 3. Log in at `/login`
 4. **Dashboard → Home Page** — set your name, bio, and skills
 5. **Dashboard → Projects → New Project** — add your first project

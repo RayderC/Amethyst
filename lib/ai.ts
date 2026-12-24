@@ -1,4 +1,4 @@
-// Assistant: talks to the Ollama container (stack 28, internal network only) for local AI chat.
+// Assistant: talks to the Ollama container for local AI chat.
 import db, { getSiteConfig, setSiteConfigKey } from "./db";
 
 export const OLLAMA_URL = (process.env.OLLAMA_URL || "http://ollama:11434").replace(/\/+$/, "");

@@ -3,17 +3,6 @@
 import { useEffect, useState, KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 
-const DEFAULTS = {
-  name: "RayderC",
-  badge_title: "Maker & Fabricator",
-  hero_line1: "I build, weld,",
-  hero_line2: "and fabricate.",
-  bio: "I build and modify things. Cars, custom exhausts, control panels, full paint jobs. Currently in welding school and spending a lot of time in CAD designing custom parts. If something can be modified or built better, I want to figure out how.",
-  skills: ["Welding", "Fabrication", "CAD / Design", "3D Printing", "Car Modification", "Custom Exhausts", "Painting", "Custom Control Panels", "Custom Parts", "Sheet Metal"],
-  email: "dev@rayder.xyz",
-  github: "https://github.com/RayderC",
-};
-
 export default function HomeEditorPage() {
   const router = useRouter();
 
@@ -35,25 +24,18 @@ export default function HomeEditorPage() {
     fetch("/api/site-config")
       .then((r) => r.json())
       .then((cfg: Record<string, string>) => {
-        setName(cfg.name || DEFAULTS.name);
-        setBadgeTitle(cfg.badge_title || DEFAULTS.badge_title);
-        setHeroLine1(cfg.hero_line1 || DEFAULTS.hero_line1);
-        setHeroLine2(cfg.hero_line2 || DEFAULTS.hero_line2);
-        setBio(cfg.bio || DEFAULTS.bio);
-        setSkills(cfg.skills ? JSON.parse(cfg.skills) : DEFAULTS.skills);
-        setEmail(cfg.email || DEFAULTS.email);
-        setGithub(cfg.github || DEFAULTS.github);
+        setName(cfg.name || "");
+        setBadgeTitle(cfg.badge_title || "");
+        setHeroLine1(cfg.hero_line1 || "");
+        setHeroLine2(cfg.hero_line2 || "");
+        setBio(cfg.bio || "");
+        setSkills(cfg.skills ? JSON.parse(cfg.skills) : []);
+        setEmail(cfg.email || "");
+        setGithub(cfg.github || "");
         setLoaded(true);
       })
       .catch(() => {
-        setName(DEFAULTS.name);
-        setBadgeTitle(DEFAULTS.badge_title);
-        setHeroLine1(DEFAULTS.hero_line1);
-        setHeroLine2(DEFAULTS.hero_line2);
-        setBio(DEFAULTS.bio);
-        setSkills(DEFAULTS.skills);
-        setEmail(DEFAULTS.email);
-        setGithub(DEFAULTS.github);
+        setError("Couldn't load what's saved. Reload before you save, or you'll overwrite it with blanks.");
         setLoaded(true);
       });
   }, []);
@@ -112,7 +94,7 @@ export default function HomeEditorPage() {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
             <div className="form-group">
               <label className="form-label">Your Name</label>
-              <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="RayderC" />
+              <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
               <span className="form-hint">Shown in the nav logo and hero greeting.</span>
             </div>
             <div className="form-group">
@@ -137,7 +119,7 @@ export default function HomeEditorPage() {
             </div>
           </div>
           <div className="form-hint" style={{ marginTop: "8px" }}>
-            Preview: <span style={{ color: "var(--text)", fontWeight: 600 }}>Hi, I&apos;m {name || "RayderC"} / {heroLine1 || "…"} / {heroLine2 || "…"}</span>
+            Preview: <span style={{ color: "var(--text)", fontWeight: 600 }}>Hi, I&apos;m {name || "…"} / {heroLine1 || "…"} / {heroLine2 || "…"}</span>
           </div>
         </div>
 

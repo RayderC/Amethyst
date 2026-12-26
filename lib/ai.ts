@@ -6,8 +6,6 @@ export const DEFAULT_MODEL = "qwen3:14b";
 
 /** Room the model gets for the chat (tokens). 16k fits Qwen3 14B in ~12 GB of RAM on the server. */
 export const NUM_CTX = 16384;
-/** Rough characters per token, used to keep a chat inside NUM_CTX. */
-const CHARS_PER_TOKEN = 3.5;
 /** Largest file text accepted with one message. */
 export const MAX_ATTACHMENT_CHARS = 40000;
 export const MAX_MESSAGE_CHARS = 20000;

@@ -52,6 +52,7 @@ export function BackupsCard() {
         so download one now and then and keep it somewhere else.
       </p>
       <div className="ops-actions">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download, not a page */}
         <a className="btn btn-primary btn-sm" href="/api/admin/backups/download">Download backup</a>
         <button type="button" className="btn btn-secondary btn-sm" disabled={!!busy}
           onClick={() => run("make", async () => { await call("/api/admin/backups", { method: "POST" }); return "Saved a copy."; })}>

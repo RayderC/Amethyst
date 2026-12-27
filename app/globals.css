@@ -2186,3 +2186,9 @@ body.ai-on { overflow: hidden; }
   .circuit-trace { stroke-dashoffset: 0; }
   .circuit-node { opacity: 0.6; }
 }
+
+/* Assistant: commands on approval cards, and the second confirmation for deletions */
+.a2-card-code { margin: 10px 0 0; padding: 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--border, #333); border-radius: 8px; background: rgba(0, 0, 0, 0.3); }
+.a2-card.danger { border-color: #ff5470; }
+.a2-card-danger { margin: 8px 0 0; font-size: 13px; color: #ff5470; }
+.a2-btn-danger { background: #ff5470; border-color: #ff5470; color: #fff; }

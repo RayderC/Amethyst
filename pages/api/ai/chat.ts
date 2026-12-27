@@ -10,7 +10,7 @@ export const config = { api: { responseLimit: false, bodyParser: { sizeLimit: "1
 type Body = {
   chatId?: number; message?: string; attachment?: { name?: string; text?: string }; think?: boolean;
   /** Answers what the chat is waiting on: an approval (allow) or a question (answer). */
-  decision?: { allow?: boolean; answer?: string };
+  decision?: { allow?: boolean; sure?: boolean; answer?: string };
 };
 
 /**
@@ -20,6 +20,8 @@ type Body = {
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") { res.status(405).end(); return; }
+  // A form on another site (or a neighbouring subdomain) can't send JSON without permission; this blocks it.
+  if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) { res.status(415).end(); return; }
   const session = await requireAdmin(req, res);
   if (!session) return;
   const userId = session.user!.id;
@@ -58,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     let goOn = true;
     if (decision) {
-      goOn = await resolvePending(chatId, send, { allow: !!decision.allow, answer: decision.answer });
+      goOn = await resolvePending(chatId, send, { allow: !!decision.allow, sure: !!decision.sure, answer: decision.answer });
     } else {
       // A new message while something waits: that approval or question is set aside.
       await resolvePending(chatId, send, { skipped: true });

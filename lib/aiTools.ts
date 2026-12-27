@@ -6,6 +6,7 @@ import db, { setSiteConfigKey } from "./db";
 import { healthSummary } from "./health";
 import { readableSiteConfig } from "./siteMode";
 import { httpUrl, linkOrEmpty } from "./url";
+import { HOST_TOOLS } from "./aiHost";
 import { cleanProject, uniqueSlug, type Project } from "../pages/api/projects/index";
 
 const DOCKER_URL = (process.env.AI_DOCKER_URL || "").replace(/\/+$/, "");
@@ -17,15 +18,20 @@ export const MAX_RESULT = 6000;
 
 export type ToolKind = "read" | "change" | "ask";
 type Args = Record<string, unknown>;
-type Tool = {
+export type Tool = {
   kind: ToolKind;
+  /** A "change" tool may run without a card when this says so. */
+  free?: (a: Args, outboundAsks: boolean) => Promise<boolean> | boolean;
+  /** Sends something out to the web: needs a yes once the chat has seen server files. */
+  outbound?: boolean;
   description: string;
   parameters: { type: "object"; properties: Record<string, unknown>; required?: string[] };
   /** For "change" tools: what the approval card says, or an error string if the call can't work. */
   plan?: (a: Args) => Promise<Plan | string> | Plan | string;
   run?: (a: Args) => Promise<unknown> | unknown;
 };
-export type Plan = { title: string; details?: string[] };
+/** code is shown in full on the card; danger asks for a second yes. */
+export type Plan = { title: string; details?: string[]; code?: string; danger?: string };
 
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
@@ -176,6 +182,7 @@ export const TOOLS: Record<string, Tool> = {
   },
   web_search: {
     kind: "read",
+    outbound: true,
     description: "Search the web. Returns titles, links and snippets. Use read_webpage to read a result in full.",
     parameters: obj({ query: S("What to search for") }, ["query"]),
     run: async (a) => {
@@ -190,6 +197,7 @@ export const TOOLS: Record<string, Tool> = {
   },
   read_webpage: {
     kind: "read",
+    outbound: true,
     description: "Read a public web page's text.",
     parameters: obj({ url: S("The page's address") }, ["url"]),
     run: (a) => readPage(str(a.url, 2000)),
@@ -289,7 +297,7 @@ export const TOOLS: Record<string, Tool> = {
     kind: "change",
     description: "Delete a project. This can't be undone.",
     parameters: obj({ id: I("Project id") }, ["id"]),
-    plan: (a) => { const p = getProject(num(a.id)); return p ? { title: `Delete project "${p.title}"`, details: ["This can't be undone."] } : "No project with that id."; },
+    plan: (a) => { const p = getProject(num(a.id)); return p ? { title: `Delete project "${p.title}"`, details: ["This can't be undone."], danger: "This deletes a project." } : "No project with that id."; },
     run: (a) => { db.prepare("DELETE FROM projects WHERE id = ?").run(num(a.id)); return { deleted: true }; },
   },
   add_hub_link: {
@@ -332,7 +340,7 @@ export const TOOLS: Record<string, Tool> = {
     kind: "change",
     description: "Remove a link from the Hub.",
     parameters: obj({ id: I("Link id") }, ["id"]),
-    plan: (a) => { const l = getLink(num(a.id)); return l ? { title: `Remove Hub link "${l.name}"`, details: [`url: ${l.url}`] } : "No Hub link with that id."; },
+    plan: (a) => { const l = getLink(num(a.id)); return l ? { title: `Remove Hub link "${l.name}"`, details: [`url: ${l.url}`], danger: "This deletes a Hub link." } : "No Hub link with that id."; },
     run: (a) => { db.prepare("DELETE FROM service_links WHERE id = ?").run(num(a.id)); return { deleted: true }; },
   },
   update_site_settings: {
@@ -359,6 +367,8 @@ export const TOOLS: Record<string, Tool> = {
       return { updated: Object.keys(clean) };
     },
   },
+
+  ...HOST_TOOLS,
 
   ask_user: {
     kind: "ask",
@@ -390,6 +400,11 @@ export function describeCall(name: string, a: Args): string {
     case "get_project": return `Read project #${a.id}`;
     case "list_hub_links": return "Listed Hub links";
     case "get_site_settings": return "Read site settings";
+    case "read_file": return `Read ${str(a.path, 120)}`;
+    case "browser_open": return `Opened ${str(a.url, 120)}`;
+    case "browser_view": return "Looked at the page";
+    case "browser_back": return "Went back a page";
+    case "browser_click": return "Followed a link";
     default: return name.replace(/_/g, " ");
   }
 }

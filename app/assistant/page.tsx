@@ -10,14 +10,14 @@ import { AiModelsCard } from "./AiModels";
 type ChatItem = { id: number; title: string; model: string; updated_at: string };
 type ToolMeta = {
   label?: string; ok?: boolean; kind?: "read" | "change" | "question"; status?: "allowed" | "denied";
-  details?: string[]; question?: string; answer?: string; error?: string;
+  details?: string[]; code?: string; question?: string; answer?: string; error?: string;
 };
 type Msg = {
   id?: number; role: "user" | "assistant" | "tool"; content: string; attachment_name?: string;
   thinking?: string; error?: string; meta?: ToolMeta; stopped?: boolean;
 };
 type Pending =
-  | { kind: "approval"; tool: string; title: string; details: string[] }
+  | { kind: "approval"; tool: string; title: string; details: string[]; code?: string; danger?: string; sure?: boolean }
   | { kind: "question"; question: string; options: string[] };
 
 const MAX_FILE_CHARS = 40000;
@@ -71,6 +71,7 @@ function ToolRow({ m }: { m: Msg }) {
         <span>
           <b>{denied ? "Denied" : t.ok ? "Done" : "Failed"}</b> · {t.label}
           {!t.ok && !denied && t.error && <span className="a2-step-err"> — {t.error}</span>}
+          {t.code && <details className="a2-think"><summary>Show what</summary><pre className="a2-card-code">{t.code}</pre></details>}
         </span>
       </div>
     );
@@ -372,7 +373,7 @@ function Assistant() {
     setInput(""); setFile(null);
     stream({ message: text, attachment: att ?? undefined }, [{ role: "user", content: text || "Summarize this file.", attachment_name: att?.name }]);
   };
-  const decide = (allow: boolean) => stream({ decision: { allow } }, []);
+  const decide = (allow: boolean, sure?: boolean) => stream({ decision: { allow, sure } }, []);
   const answer = (a: string) => stream({ decision: { answer: a } }, []);
   const stop = () => {
     // A brand new chat has no id for a moment: stop it as soon as it does.
@@ -423,7 +424,7 @@ function Assistant() {
                   <div className="a2-hello">
                     <div className="a2-hello-mark">✦</div>
                     <h2>What can I help with?</h2>
-                    <p>I run on your server, so nothing leaves the house. I can check on the server, search the web, and manage Amethyst. I&apos;ll ask before I change anything.</p>
+                    <p>I run on your server, so nothing leaves the house. I can run things on the server, use websites, and manage Amethyst. I&apos;ll ask before I change anything, and twice before deleting.</p>
                     <div className="a2-suggest">
                       {SUGGESTIONS.map((s) => (
                         <button key={s.label} type="button" onClick={() => { setInput(s.text); inputRef.current?.focus(); }}>{s.label}</button>
@@ -462,14 +463,24 @@ function Assistant() {
                 {waitingForFirstWord && <div className="a2-working"><span className="a2-spark">✦</span> Working…</div>}
 
                 {pending && !busy && pending.kind === "approval" && (
-                  <div className="a2-card approve">
-                    <div className="a2-card-head">Allow this change?</div>
+                  <div className={`a2-card approve${pending.danger ? " danger" : ""}`}>
+                    <div className="a2-card-head">{pending.sure ? "Are you sure? Second confirmation" : "Allow this?"}</div>
                     <div className="a2-card-title">{pending.title}</div>
+                    {pending.danger && <p className="a2-card-danger">⚠ {pending.danger}</p>}
+                    {pending.code && <pre className="a2-card-code">{pending.code}</pre>}
                     {pending.details.length > 0 && <ul className="a2-card-details">{pending.details.map((d) => <li key={d}>{d}</li>)}</ul>}
-                    <div className="a2-card-acts">
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => decide(true)}>Allow</button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(false)}>Deny</button>
-                    </div>
+                    {pending.sure ? (
+                      // Keep it comes first here, so a double tap on Allow can't confirm by accident.
+                      <div className="a2-card-acts" key="sure">
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(false)}>Keep it</button>
+                        <button type="button" className="btn btn-sm a2-btn-danger" onClick={() => decide(true, true)}>Yes, delete or replace</button>
+                      </div>
+                    ) : (
+                      <div className="a2-card-acts" key="first">
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => decide(true)}>Allow</button>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => decide(false)}>Deny</button>
+                      </div>
+                    )}
                   </div>
                 )}
                 {pending && !busy && pending.kind === "question" && (

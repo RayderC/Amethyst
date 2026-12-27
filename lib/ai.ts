@@ -39,6 +39,13 @@ export async function deleteModel(name: string) {
   if (!r.ok) throw new Error((await r.text()) || `Ollama answered ${r.status}`);
 }
 
+/** The owner's switch for commands and file changes on the server. Only the Assistant page's switch sets it. */
+export const serverCommandsOn = () => getSiteConfig().ai_server_commands !== "off";
+export const setServerCommands = (on: boolean) => setSiteConfigKey("ai_server_commands", on ? "on" : "off");
+/** The tools the switch turns off. */
+export const SERVER_CHANGE_TOOLS = ["run_command", "write_file", "edit_file"];
+export const SERVER_OFF_MESSAGE = "Server commands are switched off. Only the owner can turn them back on, with the switch under the message box. Don't try another way.";
+
 export function titleFrom(text: string): string {
   const t = text.replace(/<file[\s\S]*?<\/file>/g, "").replace(/\s+/g, " ").trim();
   if (!t) return "New chat";

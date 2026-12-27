@@ -113,6 +113,17 @@ function Assistant() {
   const [input, setInput] = useState("");
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [think, setThink] = useState(false);
+  const [commands, setCommands] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch("/api/ai/settings").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) setCommands(j.serverCommands); }).catch(() => {});
+  }, []);
+  const toggleCommands = async () => {
+    try {
+      const r = await fetch("/api/ai/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serverCommands: !commands }) });
+      if (!r.ok) throw new Error();
+      setCommands((await r.json()).serverCommands);
+    } catch { setNotice("Couldn't change that setting."); }
+  };
   const [sending, setSending] = useState(false); // this page is reading the reply stream
   const [running, setRunning] = useState(false); // the server is still replying and this page is catching up
   const busy = sending || running;
@@ -527,6 +538,10 @@ function Assistant() {
                     <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
                     <button type="button" className={`a2-pill${think ? " on" : ""}`} onClick={() => setThink(!think)}
                       title="Reasons step by step first: better for hard problems, much slower on the CPU">✦ Think harder</button>
+                    {commands !== null && (
+                      <button type="button" className={`a2-pill${commands ? " on" : ""}`} onClick={toggleCommands} aria-pressed={commands}
+                        title="Off: the Assistant can't run commands or change files on the server">⌘ Server commands {commands ? "on" : "off"}</button>
+                    )}
                     <span className="a2-grow" />
                     {busy ? (
                       <button type="button" className="a2-send stop" onClick={stop} aria-label="Stop">■</button>

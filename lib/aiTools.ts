@@ -6,6 +6,7 @@ import db, { setSiteConfigKey } from "./db";
 import { healthSummary } from "./health";
 import { readableSiteConfig } from "./siteMode";
 import { httpUrl, linkOrEmpty } from "./url";
+import { SERVER_CHANGE_TOOLS, serverCommandsOn } from "./ai";
 import { HOST_TOOLS } from "./aiHost";
 import { cleanProject, uniqueSlug, type Project } from "../pages/api/projects/index";
 
@@ -379,7 +380,8 @@ export const TOOLS: Record<string, Tool> = {
 
 export function toolDefs() {
   // ask_user goes first: small models pick the first fitting tool more readily.
-  const entries = Object.entries(TOOLS).sort(([a], [b]) => (a === "ask_user" ? -1 : b === "ask_user" ? 1 : 0));
+  const on = serverCommandsOn();
+  const entries = Object.entries(TOOLS).filter(([name]) => on || !SERVER_CHANGE_TOOLS.includes(name)).sort(([a], [b]) => (a === "ask_user" ? -1 : b === "ask_user" ? 1 : 0));
   return entries.map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: t.parameters } }));
 }
 

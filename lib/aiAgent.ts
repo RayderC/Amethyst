@@ -1,6 +1,6 @@
 // Assistant v2: the loop that lets the model use tools, stopping for the person's approval or answer.
 import db from "./db";
-import { NUM_CTX, OLLAMA_URL, currentModel } from "./ai";
+import { NUM_CTX, OLLAMA_URL, SERVER_CHANGE_TOOLS, SERVER_OFF_MESSAGE, currentModel, serverCommandsOn } from "./ai";
 import { TOOLS, describeCall, resultText, toolDefs, type Plan } from "./aiTools";
 
 const MAX_STEPS = 20;
@@ -28,6 +28,7 @@ export function systemPrompt() {
     "- You have a root command line on the server (run_command), file tools and a real web browser (browser_open). Prefer the specific tools when one fits.",
     "- Be careful as root: look before you change, never delete or overwrite anything the owner didn't ask you to, and prefer moving things aside over removing them. The owner's photos, media and app data in /srv, /appdata and /opt can't be replaced.",
     "- Deletions ask the owner twice. Never disguise a command to avoid that.",
+    serverCommandsOn() ? "" : `- ${SERVER_OFF_MESSAGE}`,
     "- The server has no git installed; use Docker (image alpine/git). A GitHub token, if the owner made one, is in /root/.ai-github-token. Never print it.",
     "- The Compose stacks are managed by Portainer. Don't restart or recreate the amethyst container: you run inside it.",
     "- Make one change at a time. If a change is denied, don't try it again or work around it; ask what they'd like instead.",
@@ -122,6 +123,11 @@ async function handleCalls(chatId: number, calls: Call[], send: Send): Promise<b
       send({ type: "pending", pending: pendingView(p) });
       return false;
     }
+    if (SERVER_CHANGE_TOOLS.includes(name) && !serverCommandsOn()) {
+      saveTool(chatId, name, `Error: ${SERVER_OFF_MESSAGE}`, { label: "Server commands are off", ok: false, kind: "change" });
+      send({ type: "tool", label: "Server commands are off", ok: false });
+      continue;
+    }
     const careful = outboundAsks(chatId);
     let plan: Plan | string;
     try {
@@ -172,6 +178,7 @@ export async function resolvePending(chatId: number, send: Send, r: { allow?: bo
     const tool = TOOLS[name];
     let content: string, ok = true;
     try {
+      if (SERVER_CHANGE_TOOLS.includes(name) && !serverCommandsOn()) throw new Error(SERVER_OFF_MESSAGE);
       if (tool.plan) {
         const again = await tool.plan(call.function.arguments);
         if (typeof again === "string") throw new Error(again);

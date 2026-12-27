@@ -37,7 +37,7 @@ const SUGGESTIONS = [
 
 /** Hides an attached file's text in a user message; the file shows as a chip instead. */
 const visibleText = (m: Msg) => m.content.replace(/\n*<file name="[^"]*">[\s\S]*<\/file>\s*$/, "").trim();
-const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches;
+const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
 const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
 function CodeBlock(props: React.HTMLAttributes<HTMLPreElement>) {

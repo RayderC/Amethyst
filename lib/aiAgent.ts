@@ -213,6 +213,7 @@ export async function runAgent(chatId: number, send: Send, signal: AbortSignal, 
         db.prepare("INSERT INTO ai_messages (chat_id, role, content, tool_calls, meta) VALUES (?, 'assistant', ?, ?, ?)")
           .run(chatId, content, calls.length ? JSON.stringify(calls) : "", stopped ? JSON.stringify({ stopped: true }) : "");
         db.prepare("UPDATE ai_chats SET updated_at = datetime('now') WHERE id = ?").run(chatId);
+        send({ type: "assistant_saved" });
       }
     }
     if (!calls.length || signal.aborted) return;

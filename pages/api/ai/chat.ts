@@ -3,6 +3,7 @@ import db from "../../../lib/db";
 import { requireAdmin } from "../../../lib/opsApi";
 import { currentModel, getChat, MAX_ATTACHMENT_CHARS, MAX_MESSAGE_CHARS, titleFrom } from "../../../lib/ai";
 import { getPending, resolvePending, runAgent } from "../../../lib/aiAgent";
+import { failRun, isRunning, startRun, track } from "../../../lib/aiRuns";
 
 export const config = { api: { responseLimit: false, bodyParser: { sizeLimit: "1mb" } } };
 
@@ -14,7 +15,8 @@ type Body = {
 
 /**
  * POST a message, or a decision on a waiting approval/question. Streams one JSON object per line:
- * chat, assistant_start, think, text, tool, pending, then done or error.
+ * chat, assistant_start, think, text, assistant_saved, tool, pending, then done or error.
+ * Closing the connection does not stop the reply: see lib/aiRuns and /api/ai/stop.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") { res.status(405).end(); return; }
@@ -33,6 +35,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   let chatId = Number(body.chatId) || 0;
   if (chatId && !getChat(chatId, userId)) { res.status(404).json({ message: "Chat not found" }); return; }
+  if (chatId && isRunning(chatId)) { res.status(409).json({ message: "Still working on the last message." }); return; }
   if (decision && (!chatId || !getPending(chatId))) { res.status(409).json({ message: "Nothing is waiting for an answer in this chat." }); return; }
 
   const model = currentModel();
@@ -46,10 +49,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     "Content-Encoding": "none",
     "X-Accel-Buffering": "no",
   });
-  const abort = new AbortController();
+  const run = startRun(chatId);
   let open = true;
-  res.on("close", () => { open = false; abort.abort(); });
-  const send = (o: object) => { if (open) res.write(JSON.stringify(o) + "\n"); };
+  res.on("close", () => { open = false; });
+  const send = (o: object) => { track(run, o); if (open) res.write(JSON.stringify(o) + "\n"); };
   send({ type: "chat", id: chatId, title: getChat(chatId, userId)!.title });
 
   try {
@@ -63,14 +66,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       db.prepare("INSERT INTO ai_messages (chat_id, role, content, attachment_name) VALUES (?, 'user', ?, ?)").run(chatId, content, attText ? attName || "file" : "");
       db.prepare("UPDATE ai_chats SET updated_at = datetime('now'), model = ? WHERE id = ?").run(model, chatId);
     }
-    if (goOn) await runAgent(chatId, send, abort.signal, !!body.think);
+    if (goOn) await runAgent(chatId, send, run.abort.signal, !!body.think);
     send({ type: "done" });
   } catch (e) {
-    if (!abort.signal.aborted) {
+    if (!run.abort.signal.aborted) {
       const msg = (e as Error).message || "Something went wrong.";
-      send({ type: "error", message: /fetch failed|ECONNREFUSED|ENOTFOUND/i.test(msg) ? "The AI server isn't answering." : msg });
+      const shown = /fetch failed|ECONNREFUSED|ENOTFOUND/i.test(msg) ? "The AI server isn't answering." : msg;
+      failRun(chatId, shown);
+      send({ type: "error", message: shown });
     }
   } finally {
+    run.finish();
     if (open) res.end();
   }
 }

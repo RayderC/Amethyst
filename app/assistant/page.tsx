@@ -21,6 +21,11 @@ type Pending =
   | { kind: "question"; question: string; options: string[] };
 
 const MAX_FILE_CHARS = 40000;
+/** Remembers the open chat, so coming back to the page reopens it. */
+const LAST_CHAT = "amethyst-ai-chat";
+const remember = (id: number | null) => {
+  try { if (id) localStorage.setItem(LAST_CHAT, String(id)); else localStorage.removeItem(LAST_CHAT); } catch { /* storage blocked */ }
+};
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|ya?ml|toml|ini|conf|cfg|log|xml|html?|css|scss|js|jsx|mjs|cjs|ts|tsx|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|ps1|bat|sql|srt|vtt)$/i;
 const ACCEPT = ".pdf,application/pdf,text/*,.md,.csv,.json,.yaml,.yml,.toml,.ini,.log,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.php,.sh,.ps1,.bat,.sql,.srt,.vtt";
 const SUGGESTIONS = [
@@ -107,13 +112,17 @@ function Assistant() {
   const [input, setInput] = useState("");
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [think, setThink] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false); // this page is reading the reply stream
+  const [running, setRunning] = useState(false); // the server is still replying and this page is catching up
+  const busy = sending || running;
   const [reading, setReading] = useState(false);
   const [notice, setNotice] = useState("");
   const [showModels, setShowModels] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [status, setStatus] = useState<{ online: boolean; current: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const chatIdRef = useRef<number | null>(null);
+  const stopRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -127,15 +136,66 @@ function Assistant() {
     const r = await fetch("/api/ai/models");
     if (r.ok) { const j = await r.json(); setStatus({ online: j.online, current: j.current }); }
   }, []);
+  const showChat = useCallback((id: number | null) => {
+    chatIdRef.current = id;
+    setChatId(id);
+    remember(id);
+  }, []);
+  /** Shows the chat as the server has it, including a reply still being written. */
   const loadChat = useCallback(async (id: number) => {
     const r = await fetch(`/api/ai/chats/${id}`);
-    if (!r.ok) return false;
+    if (!r.ok) {
+      if (r.status === 404 && chatIdRef.current === id) { setRunning(false); showChat(null); setMessages([]); setPending(null); }
+      return false;
+    }
     const j = await r.json();
-    setMessages(j.messages);
+    if (chatIdRef.current !== id) return false;
+    const list: Msg[] = j.messages;
+    if (j.partial?.content || j.partial?.thinking) list.push({ role: "assistant", ...j.partial });
+    if (j.error) list.push({ role: "assistant", content: "", error: j.error });
+    setMessages(list);
     setPending(j.pending);
+    setRunning(j.running);
     return true;
-  }, []);
-  useEffect(() => { loadChats(); loadStatus(); }, [loadChats, loadStatus]);
+  }, [showChat]);
+  useEffect(() => {
+    loadChats(); loadStatus();
+    let last = 0;
+    try { last = Number(localStorage.getItem(LAST_CHAT)) || 0; } catch { /* storage blocked */ }
+    if (last) {
+      showChat(last);
+      loadChat(last).catch(() => setRunning(true)); // offline: keep trying
+    }
+  }, [loadChats, loadStatus, loadChat, showChat]);
+
+  // Catch up on a reply this page isn't streaming, until the server finishes it.
+  useEffect(() => {
+    if (!running || sending || !chatId) return;
+    let off = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try { await loadChat(chatId); } catch { /* still offline */ }
+      if (!off) timer = setTimeout(tick, 1000);
+    };
+    timer = setTimeout(tick, 1000);
+    return () => { off = true; clearTimeout(timer); loadChats(); };
+  }, [running, sending, chatId, loadChat, loadChats]);
+
+  // Back on the page or back online: the old stream may be dead without saying so, so drop it and catch up.
+  useEffect(() => {
+    const resume = () => {
+      const id = chatIdRef.current;
+      if (document.visibilityState !== "visible" || !id) return;
+      if (abortRef.current) abortRef.current.abort("resume");
+      else { loadChat(id).catch(() => {}); loadChats(); }
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [loadChat, loadChats]);
 
   // iPhone keyboard: size the page to the part of the screen the keyboard leaves, and hide the tab bar while typing.
   useEffect(() => {
@@ -181,12 +241,13 @@ function Assistant() {
     if (busy) return;
     setListOpen(false); setShowModels(false); setNotice("");
     stickRef.current = true;
-    if (await loadChat(id)) setChatId(id);
-    else setNotice("Couldn't open that chat.");
+    const before = chatIdRef.current;
+    showChat(id);
+    if (!(await loadChat(id).catch(() => false))) { showChat(before); setNotice("Couldn't open that chat."); }
   };
   const newChat = () => {
     if (busy) return;
-    setChatId(null); setMessages([]); setPending(null); setNotice(""); setListOpen(false); setShowModels(false);
+    showChat(null); setMessages([]); setPending(null); setNotice(""); setListOpen(false); setShowModels(false);
     if (!coarse()) inputRef.current?.focus();
   };
   const renameChat = async (c: ChatItem) => {
@@ -223,16 +284,23 @@ function Assistant() {
     setFile({ name: f.name, text });
   };
 
+  const stopReply = async (id: number) => {
+    try { await fetch("/api/ai/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: id }) }); }
+    catch { setNotice("Couldn't reach the server to stop it."); }
+  };
+
   /** Sends a message or a decision and follows the streamed reply. */
   const stream = async (payload: object, optimistic: Msg[]) => {
     setMessages((m) => [...m, ...optimistic]);
-    setPending(null); setBusy(true); setNotice("");
+    setPending(null); setSending(true); setNotice("");
     stickRef.current = true;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     let id = chatId;
     let failure = "";
-    let stopped = false;
+    let answered = false; // the server got the message
+    let lost = false;
+    stopRef.current = false;
     const patchLast = (fn: (m: Msg) => Msg) =>
       setMessages((all) => {
         const i = all.length - 1;
@@ -250,6 +318,7 @@ function Assistant() {
         patchLast((m) => ({ ...m, error: failure }));
         return;
       }
+      answered = true;
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
@@ -262,7 +331,7 @@ function Assistant() {
           const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
           if (!line.trim()) continue;
           const ev = JSON.parse(line);
-          if (ev.type === "chat") { if (!id) { id = ev.id; setChatId(ev.id); loadChats(); } }
+          if (ev.type === "chat") { if (!id) { id = ev.id; showChat(ev.id); loadChats(); } if (stopRef.current) stopReply(ev.id); }
           else if (ev.type === "assistant_start") setMessages((all) => [...all, { role: "assistant", content: "" }]);
           else if (ev.type === "think") patchLast((m) => ({ ...m, thinking: (m.thinking ?? "") + ev.t }));
           else if (ev.type === "text") patchLast((m) => ({ ...m, content: m.content + ev.t }));
@@ -271,25 +340,20 @@ function Assistant() {
           else if (ev.type === "error") { failure = ev.message; patchLast((m) => ({ ...m, error: ev.message })); }
         }
       }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") stopped = true;
-      else { failure = "Lost the connection to the server."; patchLast((m) => ({ ...m, error: failure })); }
+    } catch {
+      // Coming back to the page ends the stream on purpose; anything else is a dropped connection.
+      if (ctrl.signal.reason !== "resume") lost = true;
     } finally {
-      setBusy(false);
       abortRef.current = null;
-      if (stopped) {
-        // Stopped: keep what's on screen (the server saves the same partial reply). Reloading here would race
-        // that save and make the reply vanish from view while the AI still has it.
-        setMessages((all) => {
-          const i = all.length - 1;
-          if (i < 0 || all[i].role !== "assistant") return all;
-          if (!all[i].content.trim()) return all.slice(0, i);
-          return [...all.slice(0, i), { ...all[i], thinking: undefined, stopped: true }];
-        });
-        setPending(null);
-      }
-      // Otherwise the saved chat is the record: reload it so steps show their final state, keeping any error in view.
-      else if (id && (await loadChat(id)) && failure) setMessages((m) => [...m, { role: "assistant", content: "", error: failure }]);
+      // The saved chat is the record: reload it so steps show their final state, keeping any error in view.
+      // If it can't be reached, keep trying: the server carries on without this page.
+      if (id) {
+        try {
+          if ((await loadChat(id)) && lost && !answered) failure = "Lost the connection to the server.";
+          if (failure) setMessages((m) => (m[m.length - 1]?.error === failure ? m : [...m, { role: "assistant", content: "", error: failure }]));
+        } catch { setRunning(true); }
+      } else if (lost) patchLast((m) => ({ ...m, error: "Lost the connection to the server." }));
+      setSending(false);
       loadChats();
     }
   };
@@ -310,7 +374,11 @@ function Assistant() {
   };
   const decide = (allow: boolean) => stream({ decision: { allow } }, []);
   const answer = (a: string) => stream({ decision: { answer: a } }, []);
-  const stop = () => abortRef.current?.abort();
+  const stop = () => {
+    // A brand new chat has no id for a moment: stop it as soon as it does.
+    if (chatIdRef.current) stopReply(chatIdRef.current);
+    else stopRef.current = true;
+  };
 
   const current = chats.find((c) => c.id === chatId);
   const last = messages[messages.length - 1];

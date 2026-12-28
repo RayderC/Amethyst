@@ -8,6 +8,7 @@ import { readableSiteConfig } from "./siteMode";
 import { httpUrl, linkOrEmpty } from "./url";
 import { SERVER_CHANGE_TOOLS, serverCommandsOn } from "./ai";
 import { HOST_TOOLS } from "./aiHost";
+import { NOTE_TOOLS, notesOn } from "./aiNotes";
 import { cleanProject, uniqueSlug, type Project } from "../pages/api/projects/index";
 
 const DOCKER_URL = (process.env.AI_DOCKER_URL || "").replace(/\/+$/, "");
@@ -28,8 +29,9 @@ export type Tool = {
   description: string;
   parameters: { type: "object"; properties: Record<string, unknown>; required?: string[] };
   /** For "change" tools: what the approval card says, or an error string if the call can't work. */
-  plan?: (a: Args) => Promise<Plan | string> | Plan | string;
-  run?: (a: Args) => Promise<unknown> | unknown;
+  plan?: (a: Args, userId: number) => Promise<Plan | string> | Plan | string;
+  /** userId: whose chat this is. */
+  run?: (a: Args, userId: number) => Promise<unknown> | unknown;
 };
 /** code is shown in full on the card; danger asks for a second yes. */
 export type Plan = { title: string; details?: string[]; code?: string; danger?: string };
@@ -370,6 +372,7 @@ export const TOOLS: Record<string, Tool> = {
   },
 
   ...HOST_TOOLS,
+  ...NOTE_TOOLS,
 
   ask_user: {
     kind: "ask",
@@ -380,8 +383,8 @@ export const TOOLS: Record<string, Tool> = {
 
 export function toolDefs() {
   // ask_user goes first: small models pick the first fitting tool more readily.
-  const on = serverCommandsOn();
-  const entries = Object.entries(TOOLS).filter(([name]) => on || !SERVER_CHANGE_TOOLS.includes(name)).sort(([a], [b]) => (a === "ask_user" ? -1 : b === "ask_user" ? 1 : 0));
+  const on = serverCommandsOn(), notes = notesOn();
+  const entries = Object.entries(TOOLS).filter(([name]) => (on || !SERVER_CHANGE_TOOLS.includes(name)) && (notes || !(name in NOTE_TOOLS))).sort(([a], [b]) => (a === "ask_user" ? -1 : b === "ask_user" ? 1 : 0));
   return entries.map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: t.parameters } }));
 }
 
@@ -405,6 +408,8 @@ export function describeCall(name: string, a: Args): string {
     case "read_file": return `Read ${str(a.path, 120)}`;
     case "browser_open": return `Opened ${str(a.url, 120)}`;
     case "browser_view": return "Looked at the page";
+    case "search_notes": return str(a.query, 120) ? `Searched your notes: "${str(a.query, 120)}"` : "Looked through your notes";
+    case "read_note": return `Read note #${num(a.id)}`;
     case "browser_back": return "Went back a page";
     case "browser_click": return "Followed a link";
     default: return name.replace(/_/g, " ");

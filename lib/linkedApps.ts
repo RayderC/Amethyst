@@ -9,6 +9,7 @@ export const KNOWN_APPS = [
   { key: "nitrolog", name: "NitroLog", port: 7100, description: "Vehicle maintenance", roles: ["user", "admin"] },
   { key: "lunarpage", name: "LunarPage", port: 7110, description: "Ebooks", roles: ["user", "admin"] },
   { key: "redline", name: "Redline", port: 7120, description: "Road trips", roles: ["user", "admin"] },
+  { key: "stardust", name: "Stardust", port: 7130, description: "Notes from pictures", roles: ["user", "admin"] },
   { key: "voidbox", name: "VoidBox", port: 8010, description: "Virtual machines", roles: ["user", "mod", "admin"] },
 ] as const;
 

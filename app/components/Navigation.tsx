@@ -46,6 +46,7 @@ export default function Navigation() {
               Dashboard
             </Link>
           )}
+          {isLoggedIn && <Link href="/account" className={`nav-link${pathname === "/account" ? " active" : ""}`}>Account</Link>}
         </div>
 
         <div className="nav-actions" />
@@ -58,6 +59,7 @@ export default function Navigation() {
       ...(isLoggedIn ? [{ label: "Hub", icon: "grid", href: "/hub", active: pathname.startsWith("/hub") }] : []),
       ...(isAdmin ? [{ label: "Assistant", icon: "spark", href: "/assistant", active: pathname.startsWith("/assistant") }] : []),
       ...(isAdmin ? [{ label: "Dashboard", icon: "gauge", href: "/dashboard" }] : []),
+      ...(isLoggedIn ? [{ label: "Account", icon: "user", href: "/account", active: pathname === "/account" }] : []),
     ]} />
     </>
   );

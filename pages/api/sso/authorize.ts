@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getApiSession } from "../../../lib/auth";
 import { checkCsrf } from "../../../lib/csrf";
-import { getSiteConfig } from "../../../lib/db";
+import db, { getSiteConfig } from "../../../lib/db";
 import { appName, getLinkedApps, isAppKey } from "../../../lib/linkedApps";
 import { accessForApp, instanceId } from "../../../lib/appAccess";
 import { amethystOrigin, isGoodSecret, originFrom, signPass } from "../../../lib/ssoCore";
@@ -27,7 +27,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // What an admin set for this person in this app (Users → Apps). Apps Amethyst doesn't know get the plain pass.
   const access = isAppKey(app) ? accessForApp(session.user.id, app) : null;
   if (access?.access === "off") return res.status(403).json({ message: `An admin hasn't given you access to ${appName(app)}.` });
-  const username = access?.appUsername || session.user.username.toLowerCase();
+  // Apps can match an unlinked account by this name, so it's never one the person picked themselves.
+  const given = (db.prepare("SELECT given_name FROM users WHERE id = ?").get(session.user.id) as { given_name: string } | undefined)?.given_name;
+  const username = access?.appUsername || given || session.user.username.toLowerCase();
   const info = { app: appName(app), origin: target.origin, username, known };
   if (req.method === "GET") return res.json(info);
   if (req.method !== "POST") return res.status(405).end();

@@ -8,6 +8,7 @@ const ICONS: Record<string, string> = {
   box: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   gauge: "M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0",
   plus: "M12 5v14M5 12h14",
   edit: "M4 20h4L19 9l-4-4L4 16z",
   menu: "M3 6h18M3 12h18M3 18h18",

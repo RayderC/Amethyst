@@ -62,6 +62,12 @@ function open(): Database.Database {
     db.exec(`ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0`)
   } catch { /* column already exists */ }
 
+  // The last username an admin gave this person, kept once they pick their own. Accounts in the apps are only ever
+  // matched by this one: otherwise someone could rename themselves to reach an account that isn't theirs.
+  try {
+    db.exec(`ALTER TABLE users ADD COLUMN given_name TEXT NOT NULL DEFAULT ''`)
+  } catch { /* column already exists */ }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS service_links (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

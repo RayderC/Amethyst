@@ -74,7 +74,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (cleanUsername !== undefined) {
         const taken = db.prepare("SELECT id FROM users WHERE username = ?").get(cleanUsername) as { id: number } | undefined;
         if (taken && taken.id !== id) return "taken";
-        db.prepare("UPDATE users SET username = ? WHERE id = ?").run(cleanUsername, id);
+        db.prepare("UPDATE users SET username = ?, given_name = '' WHERE id = ?").run(cleanUsername, id);
       }
       if (hash !== undefined) db.prepare("UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?").run(hash, id);
       if (typeof isAdmin === "boolean") db.prepare("UPDATE users SET is_admin = ? WHERE id = ?").run(isAdmin ? 1 : 0, id);

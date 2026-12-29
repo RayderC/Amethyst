@@ -2230,3 +2230,13 @@ body.ai-on { overflow: hidden; }
   /* iOS zooms in on fields smaller than 16px. */
   .users-card .form-input, .users-card .form-select { font-size: 16px; }
 }
+
+/* ===================== ACCOUNT ===================== */
+
+.account-wait { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.account-page { max-width: 560px; margin: 0 auto; padding: 48px 20px 110px; }
+.account-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.account-card { display: flex; flex-direction: column; gap: 14px; padding: 28px; margin-bottom: 24px; }
+.account-card .users-h2 { margin: 0; }
+.account-card .btn { align-self: flex-start; }
+@media (max-width: 640px) { .account-card .form-input { font-size: 16px; } }

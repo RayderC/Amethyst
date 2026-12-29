@@ -113,13 +113,13 @@ async function syncApp(app: AppKey): Promise<Listed> {
   }
   if (Array.isArray(r.data.roles)) info.roles = r.data.roles.filter((x): x is string => typeof x === "string");
   const accounts = r.data.accounts as ManagedAccount[];
-  const people = db.prepare("SELECT id, username FROM users").all() as { id: number; username: string }[];
+  const people = db.prepare("SELECT id, username, given_name FROM users").all() as { id: number; username: string; given_name: string }[];
   const put = (a: ManagedAccount, res: Reply) => { if (res.ok && res.data.account) accounts[accounts.indexOf(a)] = res.data.account as ManagedAccount; };
   for (const p of people) {
     const access = accessForApp(p.id, app);
     let mine = accounts.find(a => a.ext === extOf(p.id));
     if (!mine && access.access !== "off") {
-      const want = (access.appUsername || p.username).toLowerCase();
+      const want = (access.appUsername || p.given_name || p.username).toLowerCase();
       const match = accounts.find(a => !a.ext && a.username.toLowerCase() === want && (!a.selfMade || !!access.appUsername));
       if (match) {
         const res = await call(app, { action: "update", id: match.id, was: match.username, link: extOf(p.id) });

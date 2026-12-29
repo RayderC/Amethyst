@@ -138,7 +138,9 @@ export function SignInsCard() {
       <div className="ops-actions">
         <button type="button" className="btn btn-secondary btn-sm" onClick={async () => {
           setMsg("");
-          try { await call("/api/sign-ins", { method: "POST" }); setMsg("Signed out everywhere else. This device stays signed in."); reload(); }
+          try { const r = await call<{ apps?: { name: string; ok: boolean; waiting?: boolean; message: string }[] }>("/api/sign-ins", { method: "POST" });
+            const left = (r.apps ?? []).filter(a => !a.ok || a.waiting);
+            setMsg(`Signed out everywhere else, and out of your apps. This device stays signed in to Amethyst.${left.map(a => ` ${a.message}`).join("")}`); reload(); }
           catch (e) { setMsg((e as Error).message); }
         }}>Sign out everywhere else</button>
         {msg && <span className="ops-hint" role="status">{msg}</span>}

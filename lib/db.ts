@@ -131,6 +131,19 @@ function open(): Database.Database {
     );
   `)
 
+  // Changes to people's accounts in an app that wasn't answering, sent when it's back (lib/appAccounts.ts).
+  // `error`: the app said no, so it's only kept to show on the Users page.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      app TEXT NOT NULL,
+      body TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT '',
+      error TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+  `)
+
   // Assistant (local AI through Ollama): saved chats, one row per message.
   db.exec(`
     CREATE TABLE IF NOT EXISTS ai_chats (

@@ -46,7 +46,7 @@ export function appUsernameProblem(name: string): string | null {
 }
 
 /** Saves one app's settings for a person. Returns an error message, or null. */
-export function saveAccess(userId: number, app: unknown, change: { access?: unknown; role?: unknown; appUsername?: unknown }): string | null {
+export function saveAccess(userId: number, app: unknown, change: { access?: unknown; role?: unknown; appUsername?: unknown; roleAt?: number }): string | null {
   if (!isAppKey(app)) return "Unknown app";
   const known = KNOWN_APPS.find(a => a.key === app)!;
   const cur = accessForApp(userId, app);
@@ -67,7 +67,8 @@ export function saveAccess(userId: number, app: unknown, change: { access?: unkn
     next.appUsername = n;
   }
   // The time decides who wins against a role change made in the app itself, so it only moves when the role does.
-  if (next.role !== cur.role) next.roleAt = Date.now();
+  if (change.roleAt !== undefined) next.roleAt = change.roleAt;
+  else if (next.role !== cur.role) next.roleAt = Date.now();
   db.prepare(`INSERT INTO app_access (user_id, app, access, role, role_at, app_username) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, app) DO UPDATE SET access = excluded.access, role = excluded.role, role_at = excluded.role_at, app_username = excluded.app_username`)
     .run(userId, app, next.access, next.role, next.roleAt, next.appUsername);

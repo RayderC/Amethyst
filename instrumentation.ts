@@ -15,4 +15,8 @@ export async function register() {
   const health = async () => (await import("./lib/health")).runHealthCheck();
   setTimeout(health, 30_000).unref();
   setInterval(health, 3 * 60 * 1000).unref();
+  // Accounts: links ones newly made in the apps, and sends changes that waited for an app that was down.
+  const accounts = async () => { await (await import("./lib/appAccounts")).sync().catch(e => console.error("[accounts] sync failed", e)); };
+  setTimeout(accounts, 45_000).unref();
+  setInterval(accounts, 5 * 60 * 1000).unref();
 }

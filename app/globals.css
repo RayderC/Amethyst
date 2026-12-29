@@ -2192,3 +2192,28 @@ body.ai-on { overflow: hidden; }
 .a2-card.danger { border-color: #ff5470; }
 .a2-card-danger { margin: 8px 0 0; font-size: 13px; color: #ff5470; }
 .a2-btn-danger { background: #ff5470; border-color: #ff5470; color: #fff; }
+
+/* ===================== USERS ===================== */
+
+.users-card { padding: 20px; margin-bottom: 20px; }
+.users-h2 { font-size: 17px; margin-bottom: 12px; }
+.users-ok { color: var(--success, #4ade80); font-size: 13px; margin-bottom: 8px; }
+.users-msg { margin-bottom: 14px; }
+.users-new { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.users-check { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.app-picks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.app-pick { display: flex; align-items: center; gap: 8px; }
+.person-row { padding: 14px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.person-main { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.person-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.person-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; width: 100%; }
+.person-form .form-group { flex: 1 1 180px; max-width: 260px; }
+.person-row > div:last-child:not(.person-actions):not(.person-main) { width: 100%; }
+.person-actions .form-select, .app-pick .form-select { width: auto; padding: 5px 10px; font-size: 13px; }
+.app-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--border); }
+.app-row-name { flex: 1 1 150px; display: flex; flex-direction: column; }
+.app-row .form-select, .app-row .form-input { width: 150px; padding: 6px 10px; font-size: 13px; }
+@media (max-width: 640px) {
+  /* iOS zooms in on fields smaller than 16px. */
+  .users-card .form-input, .users-card .form-select { font-size: 16px; }
+}

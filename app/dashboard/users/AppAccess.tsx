@@ -1,104 +1,81 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { noFill, roleName, send, type AppInfo, type Other, type Person } from "./types";
 
-type Row = { app: string; name: string; roles: string[]; access: "existing" | "make" | "off"; role: string; roleAt: number; appUsername: string };
-
-const ACCESS_LABEL: Record<Row["access"], string> = {
-  existing: "If they have an account",
-  make: "Yes, make the account",
-  off: "No",
-};
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** One person's sign-in through Amethyst for each app: allowed, role there, and username there. Saves as you change it. */
-export default function AppAccess({ userId, username }: { userId: number; username: string }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
+/** One person's account in each app: make it, change its role or name, link one that's there already, or delete it. */
+export default function AppAccess({ person, apps, others, reload }: { person: Person; apps: AppInfo[]; others: Other[]; reload: () => Promise<void> }) {
   const [names, setNames] = useState<Record<string, string>>({});
+  const [roles, setRoles] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
 
-  useEffect(() => {
-    fetch(`/api/app-access?userId=${userId}`)
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then((d: Row[]) => { setRows(d); setNames(Object.fromEntries(d.map(r => [r.app, r.appUsername]))); })
-      .catch(() => setError("Couldn't load this person's apps"));
-  }, [userId]);
-
-  async function save(row: Row, change: Partial<Pick<Row, "access" | "role" | "appUsername">>) {
-    setError(""); setSaved("");
-    const r = await fetch("/api/app-access", {
-      method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, app: row.app, ...change }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setError(j.message || "Couldn't save"); return; }
-    setRows(j);
-    setNames(Object.fromEntries((j as Row[]).map(x => [x.app, x.appUsername])));
-    setSaved(`Saved ${row.name}`);
+  async function act(app: AppInfo, body: Record<string, unknown>, done: string) {
+    setBusy(app.key); setError(""); setSaved("");
+    try {
+      const r = await send("/api/people", "POST", { userId: person.id, app: app.key, ...body });
+      setSaved(r.message || done);
+    } catch (e) { setError((e as Error).message); }
+    setNames(n => { const c = { ...n }; delete c[app.key]; return c; });
+    await reload();
+    setBusy("");
   }
-
-  async function allApps(access: Row["access"]) {
-    if (!rows) return;
-    for (const row of rows) if (row.access !== access) await save(row, { access });
-    setSaved("Saved all apps");
-  }
-
-  if (!rows) return <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>{error || "Loading…"}</p>;
 
   return (
     <div>
-      <p style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "10px" }}>
-        What <b>{username}</b> gets when they open an app from the Hub. Roles: Amethyst sets it at their next sign-in there,
-        unless someone changed it in that app more recently, which wins. Passwords in the apps aren&apos;t touched.
-      </p>
-      {error && <p className="form-error" style={{ marginBottom: "8px" }}>{error}</p>}
-      {saved && <p style={{ color: "var(--success, #4ade80)", fontSize: "12px", marginBottom: "8px" }}>{saved}</p>}
-      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "10px", fontSize: "12px", alignItems: "center" }}>
-        <span style={{ color: "var(--text-muted)" }}>All apps:</span>
-        <button type="button" className="btn btn-sm" onClick={() => allApps("make")}>Allow, make accounts</button>
-        <button type="button" className="btn btn-sm" onClick={() => allApps("existing")}>Only existing accounts</button>
-        <button type="button" className="btn btn-sm" onClick={() => allApps("off")}>Block</button>
-      </div>
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr><th>App</th><th>Sign in</th><th>Role there</th><th>Username there</th></tr>
-          </thead>
-          <tbody>
-            {rows.map(row => (
-              <tr key={row.app}>
-                <td style={{ fontWeight: 600 }}>{row.name}</td>
-                <td>
-                  <select className="form-input" aria-label={`Sign in to ${row.name}`} value={row.access} onChange={e => save(row, { access: e.target.value as Row["access"] })}>
-                    {(Object.keys(ACCESS_LABEL) as Row["access"][]).map(a => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
+      {error && <p className="form-error" role="alert" style={{ marginBottom: "8px" }}>{error}</p>}
+      {saved && <p className="users-ok" role="status">{saved}</p>}
+      <div className="app-rows">
+        {apps.map(app => {
+          const a = person.accounts[app.key];
+          const blocked = person.blocked.includes(app.key);
+          const free = others.filter(o => o.app === app.key);
+          const off = app.state !== "on" || busy !== "";
+          const rename = () => {
+            const v = (names[app.key] ?? "").trim().toLowerCase();
+            if (a && v && v !== a.username.toLowerCase()) act(app, { action: "change", username: v }, `Renamed in ${app.name}`);
+          };
+          return (
+            <div key={app.key} className="app-row">
+              <div className="app-row-name">
+                <b>{app.name}</b>
+                <span className="form-hint">{app.state !== "on" ? app.message : a ? (a.disabled ? "Switched off there" : "Has an account") : "No account"}</span>
+              </div>
+              {app.state === "on" && a && <>
+                <select className="form-select" aria-label={`Role in ${app.name}`} value={a.role} disabled={off}
+                  onChange={e => act(app, { action: "change", role: e.target.value }, `${person.username} is now ${roleName(app.key, e.target.value)} in ${app.name}`)}>
+                  {app.roles.map(r => <option key={r} value={r}>{roleName(app.key, r)}</option>)}
+                </select>
+                <input {...noFill} className="form-input" aria-label={`Username in ${app.name}`} disabled={off} value={names[app.key] ?? a.username}
+                  onChange={e => setNames(n => ({ ...n, [app.key]: e.target.value }))} onBlur={rename}
+                  onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+                <label className="users-check" title="Whether the Hub signs them in to this app">
+                  <input type="checkbox" checked={!blocked} disabled={off} onChange={e => act(app, { action: "access", allowed: e.target.checked }, `Saved ${app.name}`)} /> Hub sign-in
+                </label>
+                <button type="button" className="btn btn-danger btn-sm" disabled={off} onClick={() => {
+                  if (confirm(`Delete ${a.username}'s ${app.name} account, and what's in it? This cannot be undone.`)) act(app, { action: "remove" }, `Deleted from ${app.name}`);
+                }}>Delete</button>
+              </>}
+              {app.state === "on" && !a && <>
+                <select className="form-select" aria-label={`Role for a new ${app.name} account`} value={roles[app.key] ?? "user"} disabled={off} onChange={e => setRoles(r => ({ ...r, [app.key]: e.target.value }))}>
+                  {app.roles.map(r => <option key={r} value={r}>{roleName(app.key, r)}</option>)}
+                </select>
+                <button type="button" className="btn btn-primary btn-sm" disabled={off} onClick={() => act(app, { action: "add", role: roles[app.key] ?? "user" }, `Made their ${app.name} account`)}>Add account</button>
+                {free.length > 0 && (
+                  <select className="form-select" aria-label={`Link an existing ${app.name} account`} value="" disabled={off} onChange={e => {
+                    const o = free.find(x => String(x.id) === e.target.value);
+                    if (o && confirm(`Link the ${app.name} account "${o.username}" to ${person.username}?`)) act(app, { action: "link", account: { app: app.key, id: o.id, was: o.username } }, `Linked in ${app.name}`);
+                  }}>
+                    <option value="">Link one that&apos;s there…</option>
+                    {free.map(o => <option key={o.id} value={o.id}>{o.username}{o.name && o.name.toLowerCase() !== o.username.toLowerCase() ? ` (${o.name})` : ""}</option>)}
                   </select>
-                </td>
-                <td>
-                  <select className="form-input" aria-label={`Role in ${row.name}`} value={row.role} disabled={row.access === "off"} onChange={e => save(row, { role: e.target.value })}>
-                    <option value="">Leave to {row.name}</option>
-                    {row.roles.map(r => <option key={r} value={r}>{cap(r)}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <input
-                    className="form-input" aria-label={`Username in ${row.name}`} autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"
-                    placeholder={username} value={names[row.app] ?? ""} disabled={row.access === "off"}
-                    onChange={e => setNames(n => ({ ...n, [row.app]: e.target.value }))}
-                    onBlur={() => { if ((names[row.app] ?? "").trim().toLowerCase() !== row.appUsername) save(row, { appUsername: names[row.app] ?? "" }); }}
-                    onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                )}
+              </>}
+            </div>
+          );
+        })}
       </div>
-      <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "8px" }}>
-        Username there: leave blank to use <b>{username}</b>. Set it to link an account that already has a different name in that app.
-        Once linked, renaming either side keeps them matched.
-      </p>
     </div>
   );
 }

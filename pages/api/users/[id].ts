@@ -4,6 +4,8 @@ import db, { adminCount } from "../../../lib/db";
 import { getApiSession } from "../../../lib/auth";
 import { checkCsrf } from "../../../lib/csrf";
 import { forgetAccess } from "../../../lib/appAccess";
+import { passwordProblem, usernameProblem } from "../../../lib/accountRules";
+import { deleteEverywhere, hashesOf, renameEverywhere, setPasswordEverywhere, type Outcome } from "../../../lib/appAccounts";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!checkCsrf(req)) {
@@ -32,9 +34,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.status(400).json({ message: "Cannot delete the last remaining admin" });
       return;
     }
+    if (id === session.user.id) {
+      res.status(400).json({ message: "You can't delete your own account" });
+      return;
+    }
+    // Their accounts in the apps go too. The apps find them by their link to this person, so they go first.
+    const apps = await deleteEverywhere(id);
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
     forgetAccess(id);
-    res.json({ ok: true });
+    res.json({ ok: true, apps });
     return;
   }
 
@@ -44,26 +52,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let cleanUsername: string | undefined;
     let hash: string | undefined;
     if (username !== undefined) {
-      if (typeof username !== "string" || username.trim().length < 2 || username.trim().length > 50 || /\s/.test(username.trim())) {
-        res.status(400).json({ message: "Username must be 2–50 characters, with no spaces" });
-        return;
-      }
-      cleanUsername = username.trim().toLowerCase();
+      cleanUsername = typeof username === "string" ? username.trim().toLowerCase() : "";
+      const problem = usernameProblem(cleanUsername);
+      if (problem) { res.status(400).json({ message: problem }); return; }
     }
     if (password !== undefined && password !== "") {
-      if (typeof password !== "string" || password.length < 8 || password.length > 72) {
-        res.status(400).json({ message: "Password must be 8–72 characters" });
-        return;
-      }
+      const problem = passwordProblem(password);
+      if (problem) { res.status(400).json({ message: problem }); return; }
       hash = bcrypt.hashSync(password, 10);
     }
     if (cleanUsername === undefined && hash === undefined && typeof isAdmin !== "boolean") {
       res.status(400).json({ message: "Nothing to change" });
       return;
     }
+    let oldName = "";
     const result = db.transaction(() => {
-      const target = db.prepare("SELECT id, is_admin FROM users WHERE id = ?").get(id) as { id: number; is_admin: number } | undefined;
+      const target = db.prepare("SELECT id, username, is_admin FROM users WHERE id = ?").get(id) as { id: number; username: string; is_admin: number } | undefined;
       if (!target) return "not_found";
+      oldName = target.username;
       if (isAdmin === false && target.is_admin === 1 && adminCount() <= 1) return "last_admin";
       if (cleanUsername !== undefined) {
         const taken = db.prepare("SELECT id FROM users WHERE username = ?").get(cleanUsername) as { id: number } | undefined;
@@ -82,7 +88,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       session.user.v = (session.user.v ?? 0) + 1;
       await session.save();
     }
-    res.json({ ok: true });
+    // The apps follow: the new name where theirs was the same as the old one, and the new password in all of them.
+    const apps: Outcome[] = [];
+    if (cleanUsername !== undefined && cleanUsername !== oldName) apps.push(...await renameEverywhere(id, oldName, cleanUsername));
+    if (hash !== undefined) apps.push(...await setPasswordEverywhere(id, hashesOf(password, hash)));
+    res.json({ ok: true, apps });
     return;
   }
 

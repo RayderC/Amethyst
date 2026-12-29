@@ -1,208 +1,164 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppAccess from "./AppAccess";
-
-type AdminUser = {
-  id: number;
-  username: string;
-  is_admin: number;
-  created_at: string;
-};
+import OtherAccounts from "./OtherAccounts";
+import { noFill, outcomeText, roleName, send, type Outcome, type Overview, type Person } from "./types";
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<Overview | null>(null);
+  const [me, setMe] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editUsername, setEditUsername] = useState("");
-  const [editPassword, setEditPassword] = useState("");
-  const [editIsAdmin, setEditIsAdmin] = useState(false);
-  const [editSaving, setEditSaving] = useState(false);
-  const [editError, setEditError] = useState("");
-  const [appsFor, setAppsFor] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<{ id: number; what: "edit" | "apps" } | null>(null);
+  const [edit, setEdit] = useState({ username: "", password: "", isAdmin: false });
 
-  function startEdit(u: AdminUser) {
-    setEditingId(u.id); setEditUsername(u.username); setEditPassword(""); setEditIsAdmin(u.is_admin === 1); setEditError("");
+  const load = useCallback(async () => {
+    try { setData(await send<Overview>("/api/people", "GET")); }
+    catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => {
+    load();
+    fetch("/api/user").then(r => (r.ok ? r.json() : null)).then(u => setMe(u?.id ?? null)).catch(() => {});
+  }, [load]);
+
+  const say = (ok: string, bad = "") => { setSuccess(ok); setError(bad); };
+  async function run(fn: () => Promise<string>) {
+    setBusy(true); say("");
+    try { setSuccess(await fn()); return true; }
+    catch (e) { setError((e as Error).message); return false; }
+    finally { await load(); setBusy(false); }
   }
+  const appName = (k: string) => data?.apps.find(a => a.key === k)?.name ?? k;
 
-  async function saveEdit(u: AdminUser) {
-    setEditSaving(true); setEditError("");
-    const body: Record<string, unknown> = {};
-    if (editUsername.trim().toLowerCase() !== u.username) body.username = editUsername.trim();
-    if (editPassword) body.password = editPassword;
-    if (editIsAdmin !== (u.is_admin === 1)) body.isAdmin = editIsAdmin;
-    if (!Object.keys(body).length) { setEditSaving(false); setEditingId(null); return; }
-    const res = await fetch(`/api/users/${u.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    setEditSaving(false);
-    if (res.ok) { setEditingId(null); setSuccess(`Saved ${String(body.username ?? u.username).toLowerCase()}`); load(); }
-    else setEditError((await res.json().catch(() => ({})))?.message || "Couldn't save");
-  }
-
-  function load() {
-    setLoading(true);
-    fetch("/api/users")
-      .then((r) => r.json())
-      .then((data) => { setUsers(Array.isArray(data) ? data : []); setLoading(false); })
-      .catch(() => setLoading(false));
-  }
-
-  useEffect(load, []);
-
-  async function handleCreate(e: React.FormEvent<HTMLFormElement>) {
+  async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError("");
-    setSuccess("");
-    setCreating(true);
-    const form = e.currentTarget as HTMLFormElement & {
-      username: { value: string };
-      password: { value: string };
-      isAdmin: { checked: boolean };
-    };
-    const res = await fetch("/api/register", {
-      method: "POST",
-      body: JSON.stringify({
-        username: form.username.value.trim().toLowerCase(),
-        password: form.password.value,
-        isAdmin: form.isAdmin.checked,
-      }),
-      headers: { "Content-Type": "application/json" },
+    const form = e.currentTarget, f = new FormData(form);
+    const username = String(f.get("username")).trim().toLowerCase();
+    const ok = await run(async () => {
+      const r = await send<{ apps?: Outcome[] }>("/api/register", "POST", {
+        username, password: f.get("password"), isAdmin: f.get("isAdmin") === "on", apps: Object.entries(picked).map(([app, role]) => ({ app, role })),
+      });
+      return `Created ${username}. ${outcomeText(r.apps)}`;
     });
-    setCreating(false);
-    if (res.ok) {
-      setSuccess(`Created account for ${form.username.value.trim()}`);
-      form.reset();
-      load();
-    } else {
-      setError((await res.json()).message || "Failed to create user");
-    }
+    if (ok) { form.reset(); setPicked({}); }
   }
 
-  async function handleDelete(id: number, username: string) {
-    if (!confirm(`Delete account "${username}"? This cannot be undone.`)) return;
-    const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
-    if (res.ok) load();
-    else setError((await res.json()).message || "Failed to delete user");
+  async function saveEdit(p: Person) {
+    const body: Record<string, unknown> = {};
+    if (edit.username.trim().toLowerCase() !== p.username) body.username = edit.username;
+    if (edit.password) body.password = edit.password;
+    if (edit.isAdmin !== (p.is_admin === 1)) body.isAdmin = edit.isAdmin;
+    if (!Object.keys(body).length) { setOpen(null); return; }
+    if (await run(async () => `Saved ${edit.username.trim().toLowerCase()}. ${outcomeText((await send<{ apps?: Outcome[] }>(`/api/users/${p.id}`, "PATCH", body)).apps)}`)) setOpen(null);
   }
 
+  const troubled = data?.apps.filter(a => a.state !== "on") ?? [];
   return (
     <>
       <div className="dash-header">
         <div>
           <h1 className="dash-title">Users</h1>
-          <p className="dash-subtitle">Only administrators can create new accounts.</p>
+          <p className="dash-subtitle">Everyone, in Amethyst and in your apps. Changes here reach the apps right away.</p>
         </div>
       </div>
-
-      <div className="stat-card" style={{ padding: "24px", marginBottom: "24px" }}>
-        <h2 style={{ fontSize: "18px", marginBottom: "16px" }}>Create new account</h2>
-        <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: "14px", maxWidth: "480px" }}>
-          {error && <p className="form-error">{error}</p>}
-          {success && <p style={{ color: "var(--success, #4ade80)", fontSize: "13px" }}>{success}</p>}
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="username">Username</label>
-            <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" type="text" id="username" name="username" className="form-input" placeholder="newuser" autoComplete="off" required />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="password">Password</label>
-            <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" autoComplete="new-password" type="password" id="password" name="password" className="form-input" placeholder="At least 8 characters" minLength={8} required />
-          </div>
-
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "var(--text-muted)" }}>
-            <input type="checkbox" id="isAdmin" name="isAdmin" />
-            Grant administrator privileges
-          </label>
-
-          <button type="submit" className="btn btn-primary btn-sm" disabled={creating} style={{ alignSelf: "flex-start" }}>
-            {creating ? "Creating…" : "Create Account"}
-          </button>
-        </form>
+      <div aria-live="polite">
+        {error && <p className="form-error users-msg">{error}</p>}
+        {success && <p className="users-ok users-msg">{success}</p>}
       </div>
 
-      {loading ? (
-        <p style={{ color: "var(--text-muted)", padding: "40px 0" }}>Loading…</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Created</th>
-                <th style={{ width: "220px" }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => editingId === u.id ? (
-                <tr key={u.id}>
-                  <td colSpan={4} style={{ padding: "16px" }}>
-                    {editError && <p className="form-error" style={{ marginBottom: "12px" }}>{editError}</p>}
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "flex-end" }}>
-                      <div className="form-group" style={{ margin: 0, minWidth: "160px" }}>
-                        <label className="form-label" htmlFor={`eu-name-${u.id}`} style={{ fontSize: "11px" }}>Username</label>
-                        <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" id={`eu-name-${u.id}`} className="form-input" autoComplete="off" value={editUsername} onChange={(e) => setEditUsername(e.target.value)} />
-                      </div>
-                      <div className="form-group" style={{ margin: 0, minWidth: "160px" }}>
-                        <label className="form-label" htmlFor={`eu-pw-${u.id}`} style={{ fontSize: "11px" }}>New password (leave blank to keep)</label>
-                        <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" id={`eu-pw-${u.id}`} type="password" className="form-input" autoComplete="new-password" placeholder="unchanged" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} />
-                      </div>
-                      <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "13px", color: "var(--text-muted)", paddingBottom: "4px" }}>
-                        <input type="checkbox" checked={editIsAdmin} onChange={(e) => setEditIsAdmin(e.target.checked)} /> Admin
-                      </label>
-                      <div style={{ display: "flex", gap: "8px" }}>
-                        <button className="btn btn-primary btn-sm" onClick={() => saveEdit(u)} disabled={editSaving}>{editSaving ? "Saving…" : "Save"}</button>
-                        <button className="btn btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
-                      </div>
-                    </div>
-                    <p style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "10px" }}>A new password signs {u.username} out of every device.</p>
-                  </td>
-                </tr>
-              ) : (
-                <Fragment key={u.id}>
-                <tr>
-                  <td style={{ color: "var(--text)", fontWeight: 600 }}>{u.username}</td>
-                  <td>
-                    {u.is_admin === 1
-                      ? <span className="badge badge-green">Admin</span>
-                      : <span style={{ color: "var(--text-subtle)", fontSize: "13px" }}>User</span>}
-                  </td>
-                  <td style={{ color: "var(--text-muted)", fontSize: "13px" }}>
-                    {new Date(u.created_at).toLocaleDateString()}
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: "6px" }}>
-                      <button className="btn btn-sm" onClick={() => startEdit(u)}>Edit</button>
-                      <button className="btn btn-sm" aria-expanded={appsFor === u.id} onClick={() => setAppsFor(appsFor === u.id ? null : u.id)}>Apps</button>
-                      <button className="btn btn-sm" onClick={async () => {
-                        if (!confirm(`Sign ${u.username} out of every device?`)) return;
-                        const r = await fetch("/api/admin/sign-out", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: u.id }) });
-                        if (r.ok) setSuccess(`${u.username} is signed out everywhere.`); else setError((await r.json()).message || "Failed");
-                      }}>Sign out</button>
-                      <button
-                        className="btn btn-danger btn-sm"
-                        onClick={() => handleDelete(u.id, u.username)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-                {appsFor === u.id && (
-                  <tr>
-                    <td colSpan={4} style={{ padding: "16px" }}>
-                      <AppAccess userId={u.id} username={u.username} />
-                    </td>
-                  </tr>
+      {troubled.length > 0 && (
+        <section className="stat-card users-card">
+          <h2 className="users-h2">Apps Amethyst can&apos;t manage right now</h2>
+          {troubled.map(a => <p key={a.key} className="form-hint"><b>{a.name}:</b> {a.message}</p>)}
+        </section>
+      )}
+      {data && data.jobs.length > 0 && (
+        <section className="stat-card users-card">
+          <h2 className="users-h2">Changes that haven&apos;t happened yet</h2>
+          {data.jobs.map(j => (
+            <div key={j.id} className="person-main" style={{ marginBottom: "6px" }}>
+              <span className="form-hint"><b>{appName(j.app)}:</b> {j.label}. {j.error ? `It didn't work: ${j.error}` : "Waiting for the app to answer."}</span>
+              {j.error && <button className="btn btn-primary btn-sm" onClick={() => run(async () => { await send("/api/people", "POST", { action: "dismiss", id: j.id }); return ""; })}>Dismiss</button>}
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="stat-card users-card">
+        <h2 className="users-h2">Add a person</h2>
+        <form onSubmit={create} className="users-new">
+          <div className="person-form">
+            <label className="form-group"><span className="form-label">Username</span>
+              <input {...noFill} name="username" className="form-input" placeholder="newuser" required /></label>
+            <label className="form-group"><span className="form-label">Password</span>
+              <input {...noFill} autoComplete="new-password" type="password" name="password" className="form-input" placeholder="At least 8 characters" minLength={8} required /></label>
+            <label className="users-check"><input type="checkbox" name="isAdmin" /> Amethyst admin</label>
+          </div>
+          <span className="form-label">Make accounts in</span>
+          <div className="app-picks">
+            {data?.apps.filter(a => a.state === "on" || a.state === "down").map(a => (
+              <div key={a.key} className="app-pick">
+                <label className="users-check"><input type="checkbox" checked={a.key in picked} onChange={e => setPicked(p => { const c = { ...p }; if (e.target.checked) c[a.key] = "user"; else delete c[a.key]; return c; })} /> {a.name}</label>
+                {a.key in picked && (
+                  <select className="form-select" aria-label={`Role in ${a.name}`} value={picked[a.key]} onChange={e => setPicked(p => ({ ...p, [a.key]: e.target.value }))}>
+                    {a.roles.map(r => <option key={r} value={r}>{roleName(a.key, r)}</option>)}
+                  </select>
                 )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </div>
+            ))}
+          </div>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !data}>{busy ? "Working…" : "Create"}</button>
+        </form>
+      </section>
+
+      {!data ? <p className="form-hint" style={{ padding: "40px 0" }}>{error ? "" : "Asking your apps…"}</p> : (
+        <>
+          <section className="stat-card users-card">
+            <h2 className="users-h2">People</h2>
+            {data.people.map(p => (
+              <div key={p.id} className="person-row">
+                <div className="person-main">
+                  <b>{p.username}</b>
+                  {p.is_admin === 1 && <span className="badge badge-green">Admin</span>}
+                  {data.apps.filter(a => p.accounts[a.key]).map(a => <span key={a.key} className="badge badge-purple">{a.name} · {roleName(a.key, p.accounts[a.key]!.role)}</span>)}
+                </div>
+                <div className="person-actions">
+                  <button className="btn btn-primary btn-sm" aria-expanded={open?.id === p.id && open.what === "apps"} onClick={() => setOpen(open?.id === p.id && open.what === "apps" ? null : { id: p.id, what: "apps" })}>Apps</button>
+                  <button className="btn btn-primary btn-sm" aria-expanded={open?.id === p.id && open.what === "edit"} onClick={() => {
+                    setEdit({ username: p.username, password: "", isAdmin: p.is_admin === 1 });
+                    setOpen(open?.id === p.id && open.what === "edit" ? null : { id: p.id, what: "edit" });
+                  }}>Edit</button>
+                  <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => {
+                    if (!confirm(p.id === me ? "Sign out of every app, and out of Amethyst on your other devices?" : `Sign ${p.username} out of Amethyst and every app, on every device?`)) return;
+                    run(async () => `${p.username} is signed out of Amethyst${p.id === me ? " on your other devices" : ""}. ${outcomeText((await send<{ apps?: Outcome[] }>("/api/admin/sign-out", "POST", { userId: p.id })).apps)}`);
+                  }}>Sign out everywhere</button>
+                  {p.id !== me && <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => {
+                    const where = data.apps.filter(a => p.accounts[a.key]).map(a => a.name);
+                    if (!confirm(`Delete ${p.username} from Amethyst${where.length ? ` and from ${where.join(", ")}, with everything in those accounts` : ""}? This cannot be undone.`)) return;
+                    run(async () => `Deleted ${p.username}. ${outcomeText((await send<{ apps?: Outcome[] }>(`/api/users/${p.id}`, "DELETE")).apps)}`);
+                  }}>Delete</button>}
+                </div>
+                {open?.id === p.id && open.what === "edit" && (
+                  <form className="person-form" onSubmit={e => { e.preventDefault(); saveEdit(p); }}>
+                    <label className="form-group"><span className="form-label">Username</span>
+                      <input {...noFill} className="form-input" value={edit.username} onChange={e => setEdit({ ...edit, username: e.target.value })} required /></label>
+                    <label className="form-group"><span className="form-label">New password</span>
+                      <input {...noFill} autoComplete="new-password" type="password" minLength={8} className="form-input" placeholder="unchanged" value={edit.password} onChange={e => setEdit({ ...edit, password: e.target.value })} /></label>
+                    <label className="users-check"><input type="checkbox" checked={edit.isAdmin} onChange={e => setEdit({ ...edit, isAdmin: e.target.checked })} /> Amethyst admin</label>
+                    <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(null)}>Cancel</button>
+                    <p className="form-hint" style={{ flexBasis: "100%" }}>The name and password change in their apps too. A new password signs {p.id === me ? "you out of the apps and your other devices" : `${p.username} out everywhere`}.</p>
+                  </form>
+                )}
+                {open?.id === p.id && open.what === "apps" && <AppAccess person={p} apps={data.apps} others={data.others} reload={load} />}
+              </div>
+            ))}
+          </section>
+          <OtherAccounts others={data.others} apps={data.apps} people={data.people} reload={load} say={say} />
+        </>
       )}
     </>
   );

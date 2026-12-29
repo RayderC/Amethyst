@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AppDots from "./AppDots";
 import { noFill, roleName, send, type AppInfo, type Other, type Person } from "./types";
 
 /** Accounts made in an app that nobody in Amethyst has yet. Ones with the same name are shown as one person. */
@@ -35,10 +36,10 @@ export default function OtherAccounts({ others, apps, people, reload, say }: { o
         return (
           <div key={key} className="person-row">
             <div className="person-main">
-              <b>{first.username}</b>
-              {first.name && first.name.toLowerCase() !== key && <span className="form-hint">{first.name}</span>}
-              {list.map(o => <span key={o.app} className="badge badge-purple">{appName(o.app)} · {roleName(o.app, o.role)}</span>)}
-              {list.some(o => o.gone) && <span className="form-hint">Their Amethyst account was deleted</span>}
+              <p className="person-name"><b>{first.username}</b>
+                {first.name && first.name.toLowerCase() !== key && <span className="form-hint">{first.name}</span>}
+                {list.some(o => o.gone) && <span className="form-hint">Their Amethyst account was deleted</span>}</p>
+              <AppDots list={list.map(o => ({ app: o.app, name: appName(o.app), role: o.role }))} />
             </div>
             <div className="person-actions">
               <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => toggle(`${key}:add`, key)}>Add to Amethyst</button>

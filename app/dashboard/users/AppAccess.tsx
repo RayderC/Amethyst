@@ -39,8 +39,8 @@ export default function AppAccess({ person, apps, others, reload }: { person: Pe
           return (
             <div key={app.key} className="app-row">
               <div className="app-row-name">
-                <b>{app.name}</b>
-                <span className="form-hint">{app.state !== "on" ? app.message : a ? (a.disabled ? "Switched off there" : "Has an account") : "No account"}</span>
+                <span className={`dot ${a && !a.disabled ? "dot-on" : ""}`} role="img" aria-label={a ? "Has an account" : "No account"} />
+                <span><b>{app.name}</b>{(app.state !== "on" || a?.disabled) && <span className="form-hint app-row-note">{app.state !== "on" ? app.message : "Switched off there"}</span>}</span>
               </div>
               {app.state === "on" && a && <>
                 <select className="form-select" aria-label={`Role in ${app.name}`} value={a.role} disabled={off}

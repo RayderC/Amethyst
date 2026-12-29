@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AppAccess from "./AppAccess";
+import AppDots from "./AppDots";
 import OtherAccounts from "./OtherAccounts";
 import { noFill, outcomeText, roleName, send, type Outcome, type Overview, type Person } from "./types";
 
@@ -79,7 +80,7 @@ export default function UsersPage() {
         <section className="stat-card users-card">
           <h2 className="users-h2">Changes that haven&apos;t happened yet</h2>
           {data.jobs.map(j => (
-            <div key={j.id} className="person-main" style={{ marginBottom: "6px" }}>
+            <div key={j.id} className="person-name" style={{ marginBottom: "6px" }}>
               <span className="form-hint"><b>{appName(j.app)}:</b> {j.label}. {j.error ? `It didn't work: ${j.error}` : "Waiting for the app to answer."}</span>
               {j.error && <button className="btn btn-primary btn-sm" onClick={() => run(async () => { await send("/api/people", "POST", { action: "dismiss", id: j.id }); return ""; })}>Dismiss</button>}
             </div>
@@ -121,9 +122,8 @@ export default function UsersPage() {
             {data.people.map(p => (
               <div key={p.id} className="person-row">
                 <div className="person-main">
-                  <b>{p.username}</b>
-                  {p.is_admin === 1 && <span className="badge badge-green">Admin</span>}
-                  {data.apps.filter(a => p.accounts[a.key]).map(a => <span key={a.key} className="badge badge-purple">{a.name} · {roleName(a.key, p.accounts[a.key]!.role)}</span>)}
+                  <p className="person-name"><b>{p.username}</b>{p.is_admin === 1 && <span className="form-hint">Amethyst admin</span>}</p>
+                  <AppDots list={data.apps.flatMap(a => { const x = p.accounts[a.key]; return x ? [{ app: a.key, name: a.name, role: x.role }] : []; })} />
                 </div>
                 <div className="person-actions">
                   <button className="btn btn-primary btn-sm" aria-expanded={open?.id === p.id && open.what === "apps"} onClick={() => setOpen(open?.id === p.id && open.what === "apps" ? null : { id: p.id, what: "apps" })}>Apps</button>

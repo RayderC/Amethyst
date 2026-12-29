@@ -2203,16 +2203,29 @@ body.ai-on { overflow: hidden; }
 .users-check { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
 .app-picks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .app-pick { display: flex; align-items: center; gap: 8px; }
-.person-row { padding: 14px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
-.person-main { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
-.person-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.person-row { padding: 16px 0; border-top: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: center; }
+.person-row:last-child { padding-bottom: 0; }
+.person-row > :nth-child(n + 3) { grid-column: 1 / -1; }
+.person-name { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 15px; }
+.person-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.users-card .btn-sm { min-height: 32px; text-transform: none; letter-spacing: 0; font-weight: 500; box-shadow: none; }
+.app-dots { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-muted); }
+.app-dots li { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.app-dots small { color: var(--text-subtle); font-size: 12px; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-subtle); }
+.dot-on { background: #22c55e; border-color: #22c55e; }
 .person-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; width: 100%; }
 .person-form .form-group { flex: 1 1 180px; max-width: 260px; }
-.person-row > div:last-child:not(.person-actions):not(.person-main) { width: 100%; }
 .person-actions .form-select, .app-pick .form-select { width: auto; padding: 5px 10px; font-size: 13px; }
-.app-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--border); }
-.app-row-name { flex: 1 1 150px; display: flex; flex-direction: column; }
+.app-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--border); }
+.app-row-name { flex: 1 1 150px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.app-row-note { display: block; }
 .app-row .form-select, .app-row .form-input { width: 150px; padding: 6px 10px; font-size: 13px; }
+@media (max-width: 760px) {
+  .person-row { grid-template-columns: minmax(0, 1fr); }
+  .app-row-name { flex-basis: 100%; }
+  .app-row .form-select, .app-row .form-input { flex: 1 1 120px; width: auto; min-width: 0; }
+}
 @media (max-width: 640px) {
   /* iOS zooms in on fields smaller than 16px. */
   .users-card .form-input, .users-card .form-select { font-size: 16px; }

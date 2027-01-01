@@ -131,6 +131,8 @@ Admins get an **Assistant** page that chats with an AI model running on your own
 
 The **Server health** card shows whether your apps answer. To add disk health, copy `scripts/disk-health.sh` to the server that has the disks, install `smartmontools`, and run it every hour as root with Amethyst's data folder as its argument. The script's first lines have a ready-made cron line.
 
+`scripts/server-status.sh` adds disk space and backups the same way, every 5 minutes: you get an alert when a disk is 95% full, when a USB backup stick is unplugged, and when a backup fails or hasn't worked for 30 hours. Its first lines say what to give it.
+
 ---
 
 ## Volumes

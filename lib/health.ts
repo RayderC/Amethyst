@@ -6,11 +6,16 @@ import path from "path";
 import db, { DB_PATH, getSiteConfig, setSiteConfigKey } from "./db";
 import { getLinkedApps } from "./linkedApps";
 import { alertAdmins } from "./push";
-import { type DiskHealth, type ServiceState, diskChanges, gatewayFromRouteTable, howLong, nextServiceState, readDisk } from "./healthCore";
+import {
+  type DiskHealth, type ServerMemory, type ServerStatus, type ServiceState, diskChanges, gatewayFromRouteTable, howLong, nextServiceState, noMemory, readDisk,
+  readServerStatus, serverChanges,
+} from "./healthCore";
 
 export const CHECK_EVERY_MS = 3 * 60 * 1000;
 /** Written by the host's disk-health.sh (see scripts/). */
 export const DISK_FILE = process.env.DISK_HEALTH_FILE || path.join(path.dirname(DB_PATH), "host-health", "disk-health.json");
+/** Written by the host's server-status.sh every 5 minutes: disk space, the backup stick, the backups. */
+export const STATUS_FILE = path.join(path.dirname(DISK_FILE), "server-status.json");
 /** The host script runs hourly; past this, say it has stopped. */
 const DISK_STALE_MS = 3 * 60 * 60 * 1000;
 
@@ -19,17 +24,20 @@ type Saved = {
   disks: DiskHealth[];
   diskTime: number | null;
   staleAlerted?: boolean;
+  server?: ServerStatus;
+  memory?: ServerMemory;
+  serverStale?: boolean;
 };
 
 function load(): Saved {
   try {
     const s = JSON.parse(getSiteConfig().health_state || "{}");
-    return { services: s.services ?? {}, disks: s.disks ?? [], diskTime: s.diskTime ?? null, staleAlerted: !!s.staleAlerted };
+    return { services: s.services ?? {}, disks: s.disks ?? [], diskTime: s.diskTime ?? null, staleAlerted: !!s.staleAlerted, server: s.server, memory: s.memory, serverStale: !!s.serverStale };
   } catch { return { services: {}, disks: [], diskTime: null }; }
 }
 const save = (s: Saved) => setSiteConfigKey("health_state", JSON.stringify(s));
 
-function event(kind: "service" | "disk", target: string, status: string, detail = "") {
+function event(kind: "service" | "disk" | "server", target: string, status: string, detail = "") {
   db.prepare("INSERT INTO health_events (kind, target, status, detail) VALUES (?, ?, ?, ?)").run(kind, target, status, detail.slice(0, 1000));
   db.prepare("DELETE FROM health_events WHERE id NOT IN (SELECT id FROM health_events ORDER BY id DESC LIMIT 300)").run();
 }
@@ -72,6 +80,10 @@ export function readDiskFile(): { time: number; disks: DiskHealth[] } | null {
   } catch { return null; }
 }
 
+function readStatusFile(): ServerStatus | null {
+  try { return readServerStatus(JSON.parse(fs.readFileSync(STATUS_FILE, "utf8"))); } catch { return null; }
+}
+
 let running = false;
 export async function runHealthCheck(): Promise<void> {
   if (running) return;
@@ -111,6 +123,25 @@ export async function runHealthCheck(): Promise<void> {
       event("disk", "Disk check", "stopped", "The hourly disk report hasn't arrived for 3 hours");
       await alertAdmins({ title: "Disk check stopped", body: "The server's hourly disk report hasn't come in for 3 hours.", url: "/dashboard/system#health", tag: "disks-stale" });
     }
+
+    const status = readStatusFile();
+    if (status && status.time !== saved.server?.time) {
+      const { memory, alerts } = serverChanges(saved.memory ?? noMemory(), status);
+      saved.server = status;
+      saved.memory = memory;
+      saved.serverStale = false;
+      // Saved before sending, so a push that hangs or a restart can't make it say the same thing twice.
+      save(saved);
+      for (const a of alerts) {
+        event("server", a.title, a.push ? "problem" : "ok", `${a.title}. ${a.body}`);
+        if (a.push) await alertAdmins({ title: a.title, body: a.body, url: "/dashboard/system#health", tag: a.tag });
+      }
+    }
+    if (saved.server && Date.now() - saved.server.time > DISK_STALE_MS && !saved.serverStale) {
+      saved.serverStale = true;
+      event("server", "Server check", "stopped", "The report on disk space and backups hasn't arrived for 3 hours");
+      await alertAdmins({ title: "Server check stopped", body: "The report on disk space and backups hasn't come in for 3 hours.", url: "/dashboard/system#health", tag: "server-stale" });
+    }
     save(saved);
   } catch (e) {
     console.error("[health] check failed", e);
@@ -126,6 +157,11 @@ export function healthSummary() {
     services: Object.entries(saved.services).filter(([id]) => ids.has(id)).map(([id, s]) => ({ id, ...s })),
     disks: saved.disks,
     diskTime: saved.diskTime ? new Date(saved.diskTime).toISOString() : null,
+    server: saved.server ? {
+      ...saved.server,
+      stale: Date.now() - saved.server.time > DISK_STALE_MS,
+      backups: saved.server.backups.map(b => ({ ...b, good: b.good ?? saved.memory?.backups[b.name]?.good ?? null })),
+    } : null,
     diskStale: !!saved.diskTime && Date.now() - saved.diskTime > DISK_STALE_MS,
     events: db.prepare("SELECT at, kind, target, status, detail FROM health_events ORDER BY id DESC LIMIT 30").all(),
   };

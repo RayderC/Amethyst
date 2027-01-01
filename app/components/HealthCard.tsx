@@ -5,7 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 type Svc = { id: string; name: string; status: "up" | "down"; since: string };
 type Disk = { device: string; model: string; bytes: number | null; level: "ok" | "warning" | "failing" | "unknown"; notes: string[]; temperature: number | null; powerOnHours: number | null };
 type Ev = { at: string; kind: string; target: string; status: string; detail: string };
-type Health = { services: Svc[]; disks: Disk[]; diskTime: string | null; diskStale: boolean; events: Ev[] };
+type Server = {
+  time: number; stale: boolean; volumes: { name: string; mount: string; size: number; free: number; percent: number }[];
+  stick: { in: boolean } | null; backups: { name: string; good: number | null; failed: boolean; why: string }[];
+};
+type Health = { server: Server | null;  services: Svc[]; disks: Disk[]; diskTime: string | null; diskStale: boolean; events: Ev[] };
 
 const LEVEL: Record<Disk["level"], { text: string; cls: string }> = {
   ok: { text: "Healthy", cls: "on" },
@@ -23,6 +27,8 @@ const b64ToBytes = (s: string) => {
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 };
 
+const backupBad = (b: Server["backups"][number]) => b.failed || !b.good || Date.now() - b.good > 30 * 3600_000;
+
 /** Apps answering or not, each disk's health, and alerts on this device. */
 export function HealthCard() {
   const [h, setH] = useState<Health | null>(null);
@@ -39,12 +45,15 @@ export function HealthCard() {
   const down = h.services.filter(s => s.status === "down");
   const badDisks = h.disks.filter(d => d.level === "warning" || d.level === "failing");
 
+  const sv = h.server;
+  const serverBad = !!sv && (sv.stale || sv.stick?.in === false || sv.volumes.some(v => v.percent >= 95) || sv.backups.some(backupBad));
+
   return (
     <div className="card ops-card" id="health">
       <div className="ops-head">
         <h2 className="ops-title">Server health</h2>
-        <span className={`ops-badge ${down.length || badDisks.some(d => d.level === "failing") ? "bad" : badDisks.length || h.diskStale ? "warn" : "on"}`}>
-          {down.length ? `${down.length} down` : badDisks.length ? "Check disks" : "All good"}
+        <span className={`ops-badge ${down.length || badDisks.some(d => d.level === "failing") ? "bad" : badDisks.length || h.diskStale || serverBad ? "warn" : "on"}`}>
+          {down.length ? `${down.length} down` : badDisks.length ? "Check disks" : serverBad ? "Needs a look" : "All good"}
         </span>
       </div>
       <p className="ops-hint">Checked every 3 minutes from the server. An app counts as down after two missed checks in a row.</p>
@@ -75,6 +84,25 @@ export function HealthCard() {
           <p className="ops-muted" style={{ marginTop: 6 }}>Report from {ago(h.diskTime)}.</p>
         </>
       )}
+
+      {sv && <>
+        <h3 className="health-sub">Space</h3>
+        {sv.stale && <p className="ops-bad">This is from {ago(new Date(sv.time).toISOString())}. The check on the server may have stopped.</p>}
+        {sv.volumes.map(v => (
+          <div key={v.mount} className="ops-row">
+            <span>{v.name}</span>
+            <span className={v.percent >= 95 ? "ops-bad" : "ops-muted"}>{v.percent}% full · {size(v.free)} free</span>
+          </div>
+        ))}
+        {(sv.stick || sv.backups.length > 0) && <h3 className="health-sub">Backups</h3>}
+        {sv.stick && <div className="ops-row"><span>USB stick</span><span className={sv.stick.in ? "ops-muted" : "ops-bad"}>{sv.stick.in ? "Plugged in" : "Not plugged in"}</span></div>}
+        {sv.backups.map(b => (
+          <div key={b.name} className="ops-row">
+            <span>{b.name}</span>
+            <span className={backupBad(b) ? "ops-bad" : "ops-muted"}>{b.failed ? `Failed${b.why ? `: ${b.why}` : ""}. ` : ""}{b.good ? `Last good one ${ago(new Date(b.good).toISOString())}` : "No good one seen yet"}</span>
+          </div>
+        ))}
+      </>}
 
       <div className="ops-actions" style={{ marginTop: 12 }}>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={async () => { setBusy(true); await load("POST"); setBusy(false); }}>{busy ? "Checking…" : "Check now"}</button>
@@ -149,7 +177,7 @@ function AlertsToggle() {
         <h3 className="health-sub" style={{ margin: 0 }}>Alerts on this device</h3>
         <span className={`ops-badge${state === "on" ? " on" : ""}`}>{state === "on" ? "On" : "Off"}</span>
       </div>
-      <p className="ops-hint">A notification when an app goes down or comes back, or a disk starts going bad.{devices > 0 && state !== "on" ? ` On for ${devices} other device${devices === 1 ? "" : "s"} of yours.` : ""}</p>
+      <p className="ops-hint">A notification when an app goes down or comes back, a disk starts going bad or gets 95% full, a backup fails or is late, or the backup stick is unplugged.{devices > 0 && state !== "on" ? ` On for ${devices} other device${devices === 1 ? "" : "s"} of yours.` : ""}</p>
       {state === "unsupported" && <p className="ops-muted">This browser can&apos;t get notifications. On an iPhone, add Amethyst to your Home Screen first (Share → Add to Home Screen), then open it from there.</p>}
       {state === "blocked" && <p className="ops-bad">Notifications are blocked for this site. Allow them in the browser&apos;s site settings, then reload.</p>}
       <div className="ops-actions">

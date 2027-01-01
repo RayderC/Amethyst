@@ -146,3 +146,89 @@ export function gatewayFromRouteTable(table: string): string | null {
   }
   return null;
 }
+
+// ── How full the disks are, the backup stick, and the backups (scripts/server-status.sh) ──
+
+export type Volume = { name: string; mount: string; size: number; free: number; percent: number };
+export type Backup = { name: string; good: number | null; ended: number | null; failed: boolean; why: string };
+/** Times are in ms. */
+export type ServerStatus = { time: number; volumes: Volume[]; stick: { in: boolean } | null; backups: Backup[] };
+
+/** What was already alerted about, so each thing is said once. */
+export type ServerMemory = {
+  full: string[];
+  stickOut: boolean;
+  /** `good`: the last good backup seen, kept while the stick is out. `failedRun`/`lateFor`: what was alerted. */
+  backups: Record<string, { good: number | null; since: number; failedRun: number | null; lateFor: number | null }>;
+};
+export const noMemory = (): ServerMemory => ({ full: [], stickOut: false, backups: {} });
+
+export const FULL_AT = 95;
+/** It has to drop this far before it can be called full again, so a disk hovering at 95% alerts once. */
+const FULL_CLEAR = 92;
+/** Backups run daily; this leaves room for a slow one. */
+export const LATE_MS = 30 * 60 * 60 * 1000;
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** The host's report, or null if it isn't one. */
+export function readServerStatus(j: unknown): ServerStatus | null {
+  const o = j as { time?: unknown; volumes?: unknown; stick?: { mount?: unknown; in?: unknown } | null; backups?: unknown } | null;
+  if (!o || num(o.time) === null || !Array.isArray(o.volumes)) return null;
+  const stickAt = o.stick?.mount;
+  const volumes = (o.volumes as Record<string, unknown>[]).flatMap(v => {
+    const size = num(v?.size), free = num(v?.free), percent = num(v?.percent);
+    if (typeof v?.mount !== "string" || !size || free === null || percent === null) return [];
+    const pool = typeof v.source === "string" && v.source.includes(":");
+    const last = v.mount.split("/").pop();
+    const name = v.mount === "/" ? "System drive" : v.mount === stickAt ? "Backup stick" : pool ? `${last} (all its disks)` : `Disk ${String(v.source).split("/").pop()}`;
+    return [{ name, mount: v.mount, size, free, percent }];
+  });
+  const ms = (v: unknown) => { const n = num(v); return n === null ? null : n * 1000; };
+  return {
+    time: num(o.time)! * 1000, volumes,
+    stick: o.stick ? { in: o.stick.in === true } : null,
+    backups: (Array.isArray(o.backups) ? o.backups as Record<string, unknown>[] : []).filter(b => typeof b?.name === "string")
+      .map(b => ({ name: String(b.name), good: ms(b.good), ended: ms(b.ended), failed: b.failed === true, why: typeof b.why === "string" ? b.why : "" })),
+  };
+}
+
+export type ServerAlert = { tag: string; title: string; body: string; push: boolean };
+
+/** What to say about this report that hasn't been said yet. Things that get better are only written down, not sent. */
+export function serverChanges(was: ServerMemory, r: ServerStatus): { memory: ServerMemory; alerts: ServerAlert[] } {
+  const alerts: ServerAlert[] = [];
+  const say = (tag: string, title: string, body: string, push = true) => alerts.push({ tag, title, body, push });
+
+  // A disk that isn't in this report keeps its mark, so unplugging and replugging doesn't repeat the alert.
+  const full = was.full.filter(m => (r.volumes.find(v => v.mount === m)?.percent ?? 100) >= FULL_CLEAR);
+  for (const v of r.volumes) {
+    if (v.percent < FULL_AT || full.includes(v.mount)) continue;
+    full.push(v.mount);
+    say(`full-${v.mount}`, `${v.name} is almost full`, `It's ${v.percent}% full, with ${Math.round(v.free / 1e9)} GB left.`);
+  }
+
+  const stickOut = !!r.stick && !r.stick.in;
+  if (stickOut && !was.stickOut) say("stick", "The backup stick is out", "The server can't see the USB backup stick, so nothing is being backed up. Plug it back in.");
+  if (!stickOut && was.stickOut && r.stick) say("stick", "The backup stick is back", "The server can see it again.", false);
+
+  const backups: ServerMemory["backups"] = {};
+  for (const b of r.backups) {
+    const m = { ...(was.backups[b.name] ?? { good: null, since: r.time, failedRun: null, lateFor: null }) };
+    if (b.good !== null && b.good !== m.good) {
+      if (m.failedRun !== null || m.lateFor !== null) say(`backup-${b.name}`, `${b.name} backup worked`, "It's up to date again.", false);
+      Object.assign(m, { good: b.good, failedRun: null, lateFor: null });
+    }
+    // Without a good one on record yet, count from when it was first watched.
+    const from = m.good ?? m.since;
+    if (b.failed && m.failedRun !== (b.ended ?? 0)) {
+      m.failedRun = b.ended ?? 0;
+      say(`backup-${b.name}`, `${b.name} backup failed`, [b.why ? `${b.why}.` : "", m.good ? `The last good one was ${howLong(new Date(m.good).toISOString(), new Date(r.time).toISOString())} ago.` : ""].filter(Boolean).join(" ") || "Older copies were kept.");
+    } else if (!b.failed && r.time - from > LATE_MS && m.lateFor !== from) {
+      m.lateFor = from;
+      say(`backup-${b.name}`, `${b.name} backup is late`, `${m.good ? `The last good one was ${howLong(new Date(m.good).toISOString(), new Date(r.time).toISOString())} ago.` : "There hasn't been a good one yet."}${stickOut ? " The USB stick isn't plugged in." : ""}`);
+    }
+    backups[b.name] = m;
+  }
+  return { memory: { full, stickOut, backups }, alerts };
+}

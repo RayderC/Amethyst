@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readDisk, diskChanges, nextServiceState, howLong, gatewayFromRouteTable } from "../lib/healthCore.ts";
+import { readDisk, diskChanges, nextServiceState, howLong, gatewayFromRouteTable, noMemory, readServerStatus, serverChanges } from "../lib/healthCore.ts";
 
 const ata = (over = {}, attrs = []) => ({
   device: { name: "/dev/sda", protocol: "ATA" }, model_name: "WDC WD40EFRX", serial_number: "WD-1",
@@ -77,4 +77,51 @@ test("Docker host from the route table", () => {
   const table = "Iface\tDestination\tGateway \tFlags\nethO\t00000000\t010012AC\t0003\neth0\t000012AC\t00000000\t0001\n";
   assert.equal(gatewayFromRouteTable(table), "172.18.0.1");
   assert.equal(gatewayFromRouteTable("Iface\n"), null);
+});
+
+const H = 3600, T0 = 1_800_000_000;
+const report = (at, over = {}) => readServerStatus({
+  time: T0 + at, stick: { mount: "/srv/usb", in: true },
+  volumes: [{ source: "/dev/nvme0n1p3", size: 2e12, free: 1e12, percent: 50, mount: "/" }, { source: "Vault:abc", size: 11e12, free: 4e12, percent: 63, mount: "/srv/mergerfs/Vault" }, { source: "/dev/sde1", size: 2e11, free: 1e11, percent: 45, mount: "/srv/usb" }],
+  backups: [{ name: "Server", good: T0, ended: T0, failed: false, why: "" }], ...over,
+});
+/** Feeds reports in one after the other. Returns what each one pushed. */
+const feed = (...rs) => { let m = noMemory(); return rs.map(r => { const x = serverChanges(m, r); m = JSON.parse(JSON.stringify(x.memory)); return x.alerts.filter(a => a.push).map(a => a.title); }); };
+const disk = percent => ({ volumes: [{ source: "/dev/sda1", size: 1e12, free: 5e10, percent, mount: "/srv/a" }] });
+
+test("a server report names its disks, and anything odd isn't a report", () => {
+  assert.deepEqual(report(0).volumes.map(v => v.name), ["System drive", "Vault (all its disks)", "Backup stick"]);
+  for (const bad of [null, {}, [], "x", { time: "now", volumes: [] }, { time: 1 }]) assert.equal(readServerStatus(bad), null);
+  assert.deepEqual(readServerStatus({ time: 1, volumes: [null, { mount: 3 }] }), { time: 1000, volumes: [], stick: null, backups: [] });
+});
+
+test("all well says nothing", () => assert.deepEqual(feed(report(0), report(300), report(20 * H)), [[], [], []]));
+
+test("a full disk is said once, and again only after it was really cleared", () => {
+  const t = "Disk sda1 is almost full";
+  assert.deepEqual(feed(report(0, disk(94)), report(1, disk(95)), report(2, disk(97)), report(3, disk(94)), report(4, disk(95)), report(5, disk(90)), report(6, disk(96))), [[], [t], [], [], [], [], [t]]);
+  assert.deepEqual(feed(report(0, disk(96)), report(1, { volumes: [] }), report(2, disk(96))), [[t], [], []]);
+});
+
+test("the stick being pulled out is said once each time", () => {
+  const out = { stick: { mount: "/srv/usb", in: false } };
+  assert.deepEqual(feed(report(0), report(1, out), report(2, out), report(3), report(4, out)).map(x => x.length), [0, 1, 0, 0, 1]);
+});
+
+test("a failed backup is said once per run, with the reason", () => {
+  const bad = (at, ended) => report(at, { backups: [{ name: "Server", good: T0, ended: T0 + ended, failed: true, why: "less than 30 GB free on the USB" }] });
+  assert.deepEqual(feed(report(0), bad(24 * H, 24 * H), bad(24 * H + 300, 24 * H), bad(48 * H, 48 * H)), [[], ["Server backup failed"], [], ["Server backup failed"]]);
+  assert.equal(serverChanges(noMemory(), bad(24 * H, 24 * H)).alerts[0].body, "less than 30 GB free on the USB. The last good one was 24 h ago.");
+});
+
+test("a late backup is said once, even with the stick out and its date unreadable", () => {
+  const gone = at => report(at, { stick: { mount: "/srv/usb", in: false }, backups: [{ name: "Server", good: null, ended: T0, failed: false, why: "" }] });
+  assert.deepEqual(feed(report(0), gone(10 * H), gone(31 * H), gone(50 * H)), [[], ["The backup stick is out"], ["Server backup is late"], []]);
+  assert.deepEqual(feed(report(0), report(29 * H), report(31 * H), report(32 * H, { backups: [{ name: "Server", good: T0 + 32 * H, ended: T0 + 32 * H, failed: false, why: "" }] }), report(63 * H, { backups: [{ name: "Server", good: T0 + 32 * H, ended: null, failed: false, why: "" }] })),
+    [[], [], ["Server backup is late"], [], ["Server backup is late"]]);
+});
+
+test("a backup never seen working counts from when it was first watched", () => {
+  const none = at => report(at, { backups: [{ name: "Photos", good: null, ended: null, failed: false, why: "" }] });
+  assert.deepEqual(feed(none(0), none(29 * H), none(31 * H)), [[], [], ["Photos backup is late"]]);
 });

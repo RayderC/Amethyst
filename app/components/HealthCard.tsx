@@ -171,7 +171,7 @@ export function AlertsToggle({ hint }: { hint: string }) {
   }
   async function test() {
     const r = await fetch("/api/push/test", { method: "POST" }).then(x => x.json()).catch(() => null);
-    setMsg(r?.sent ? `Sent a test to ${r.sent} device${r.sent === 1 ? "" : "s"}.` : "Nothing was sent. Turn alerts on first.");
+    setMsg(r?.sent ? `Sent a test to ${r.sent} device${r.sent === 1 ? "" : "s"}.` : r?.devices ? "The notification service refused it. The reason is in Amethyst's log on the server." : "Nothing was sent. Turn alerts on first.");
   }
 
   return (

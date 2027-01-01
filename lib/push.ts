@@ -2,6 +2,9 @@
 import webpush from "web-push";
 import db, { getSiteConfig, setSiteConfigKey } from "./db";
 
+/** Push services want a contact address. Apple refuses ones ending in .invalid (403 BadJwtToken), so iPhones get nothing. */
+const CONTACT = "mailto:alerts@example.com";
+
 export function vapidPublicKey(): string {
   const cfg = getSiteConfig();
   let pub = cfg.VAPID_PUBLIC_KEY, priv = cfg.VAPID_PRIVATE_KEY;
@@ -11,7 +14,7 @@ export function vapidPublicKey(): string {
     setSiteConfigKey("VAPID_PUBLIC_KEY", pub);
     setSiteConfigKey("VAPID_PRIVATE_KEY", priv);
   }
-  webpush.setVapidDetails("mailto:alerts@amethyst.invalid", pub, priv);
+  webpush.setVapidDetails(CONTACT, pub, priv);
   return pub;
 }
 
@@ -48,9 +51,9 @@ async function send(a: Alert, subs: Sub[]): Promise<number> {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(a), { TTL: 24 * 3600, urgency: "high" });
       sent++;
     } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode;
+      const { statusCode: code, body } = e as { statusCode?: number; body?: string };
       if (code === 404 || code === 410) db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").run(s.endpoint);
-      else console.warn(`[alerts] push failed (${code ?? "no answer"}): ${(e as Error).message}`);
+      else console.warn(`[alerts] push failed (${code ?? "no answer"}): ${(body || (e as Error).message).slice(0, 200)}`);
     }
   }));
   return sent;

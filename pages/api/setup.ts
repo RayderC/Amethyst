@@ -5,6 +5,7 @@ import { getApiSession } from "../../lib/auth";
 import { checkCsrf } from "../../lib/csrf";
 import { clientIp } from "../../lib/clientIp";
 import { checkRateLimit } from "../../lib/rateLimit";
+import { startSession } from "../../lib/signIns";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
@@ -52,8 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const session = await getApiSession(req, res);
-  session.user = { id: info.lastInsertRowid as number, username: name, isAdmin: true, v: 0 };
-  await session.save();
+  await startSession(req, res, session, Number(info.lastInsertRowid), { quiet: true });
 
   res.json({ ok: true });
 }

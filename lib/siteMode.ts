@@ -3,7 +3,8 @@
 // account. Also: which site settings anyone may read (never the SSO secret or push keys).
 import { cookies, headers } from "next/headers";
 import { getIronSession } from "iron-session";
-import db, { getSiteConfig } from "./db";
+import { currentUser } from "./currentUser";
+import { getSiteConfig } from "./db";
 import { sessionOptionsFor, type User } from "./session";
 import type { SessionData } from "./auth";
 
@@ -30,9 +31,5 @@ export function readableSiteConfig(signedIn: boolean): Record<string, string> {
 export async function pageUser(): Promise<User | null> {
   const h = await headers();
   const s = await getIronSession<SessionData>(await cookies(), sessionOptionsFor(h.get("x-forwarded-proto")));
-  if (!s.user) return null;
-  const row = db.prepare("SELECT id, username, is_admin, token_version FROM users WHERE id = ?").get(s.user.id) as
-    | { id: number; username: string; is_admin: number; token_version: number } | undefined;
-  if (!row || (s.user.v ?? 0) !== row.token_version) return null;
-  return { id: row.id, username: row.username, isAdmin: row.is_admin === 1, v: row.token_version };
+  return s.user ? currentUser(s.user) : null;
 }

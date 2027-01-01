@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import bcrypt from "bcryptjs";
 import db from "../../lib/db";
+import { distrustDevices } from "../../lib/devices";
 import { passwordProblem, usernameProblem } from "../../lib/accountRules";
 import { hashesOf, renameEverywhere, setPasswordEverywhere, type Outcome } from "../../lib/appAccounts";
 import { requireUser } from "../../lib/opsApi";
@@ -33,7 +34,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })();
   } catch { return bad("That username is taken"); }
 
-  // A new password signs out every other device. This one stays.
+  // A new password signs out every other device, and they need the second step again. This one stays.
+  if (hash) distrustDevices(id, session.user!.d);
   const row = db.prepare("SELECT username, token_version v FROM users WHERE id = ?").get(id) as { username: string; v: number };
   session.user = { ...session.user!, username: row.username, v: row.v };
   await session.save();

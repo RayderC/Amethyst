@@ -12,7 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const id = Number(req.body?.userId);
   if (!Number.isInteger(id)) { res.status(400).json({ message: "Invalid user" }); return; }
   if (!db.prepare("SELECT 1 FROM users WHERE id = ?").get(id)) { res.status(404).json({ message: "User not found" }); return; }
-  const v = signOutEverywhere(id);
+  const v = signOutEverywhere(id, id === session.user!.id ? session.user!.d : undefined);
   if (id === session.user!.id) {
     session.user = { ...session.user!, v };
     await session.save();

@@ -101,6 +101,44 @@ function open(): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_sign_ins_user ON sign_ins(user_id, at);
   `)
 
+  // `why`: what was wrong with a sign-in that failed (password, code or passkey).
+  try {
+    db.exec(`ALTER TABLE sign_ins ADD COLUMN why TEXT NOT NULL DEFAULT ''`)
+  } catch { /* column already exists */ }
+
+  // The optional second step at sign-in (lib/secondStep.ts). `apps_locked`: see syncLock in lib/appAccounts.ts.
+  for (const sql of [
+    `ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE users ADD COLUMN apps_locked INTEGER NOT NULL DEFAULT 0`,
+  ]) {
+    try { db.exec(sql) } catch { /* column already exists */ }
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS passkeys (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      public_key BLOB NOT NULL,
+      counter INTEGER NOT NULL,
+      transports TEXT NOT NULL DEFAULT '[]',
+      rp_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      used_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id);
+    CREATE TABLE IF NOT EXISTS devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL,
+      name TEXT NOT NULL,
+      ip TEXT,
+      trusted INTEGER NOT NULL DEFAULT 0,
+      at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      UNIQUE (user_id, token)
+    );
+  `)
+
   // Phones and browsers that get server alerts (an app or a disk going bad).
   db.exec(`
     CREATE TABLE IF NOT EXISTS push_subscriptions (

@@ -1,12 +1,14 @@
 // The other apps' accounts, managed from Amethyst's Users page. Each app answers signed requests at /api/amethyst
 // (accountsCore.ts), so a change here reaches the app right away instead of at that person's next sign-in.
 // If an app is down, the change waits in app_jobs and is sent when the app is back.
+import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import db, { getSiteConfig } from "./db";
 import { accessForApp, instanceId, saveAccess } from "./appAccess";
 import { signAccounts, type ManagedAccount } from "./accountsCore";
 import { reachableUrl } from "./health";
 import { getLinkedApps, isAppKey, KNOWN_APPS, type AppKey } from "./linkedApps";
+import { hasSecondStep } from "./secondStep";
 import { isGoodSecret } from "./ssoCore";
 
 export type AppState = "on" | "off" | "down" | "old";
@@ -122,7 +124,7 @@ async function syncApp(app: AppKey): Promise<Listed> {
       const want = (access.appUsername || p.given_name || p.username).toLowerCase();
       const match = accounts.find(a => !a.ext && a.username.toLowerCase() === want && (!a.selfMade || !!access.appUsername));
       if (match) {
-        const res = await call(app, { action: "update", id: match.id, was: match.username, link: extOf(p.id) });
+        const res = await call(app, { action: "update", id: match.id, was: match.username, link: extOf(p.id), ...(isLocked(p.id) ? withHash(app, unusable()) : {}) });
         put(match, res);
         mine = accounts.find(a => a.ext === extOf(p.id));
       }
@@ -149,6 +151,7 @@ export async function overview() {
     people: people.map(p => ({
       ...p,
       accounts: Object.fromEntries(all.flatMap(l => { const a = l.accounts.find(x => x.ext === extOf(p.id)); return a ? [[l.info.key, a]] : []; })) as Partial<Record<AppKey, ManagedAccount>>,
+      second: hasSecondStep(p.id),
       blocked: all.map(l => l.info.key).filter(k => accessForApp(p.id, k).access === "off"),
     })),
     others: all.flatMap(l => l.accounts.filter(a => !a.ext || !ids.has(a.ext)).map((a): OtherAccount => ({ ...a, app: l.info.key, gone: !!a.ext?.startsWith(mine) }))),
@@ -179,7 +182,7 @@ export async function addToApp(userId: number, app: AppKey, role: string, userna
   const p = person(userId), name = (username || p.username).trim().toLowerCase();
   const problem = saveAccess(userId, app, { access: "make", role, appUsername: "" });
   if (problem) return { app, name: nameOf(app), ok: false, message: problem };
-  const out = await change(app, { action: "create", ext: extOf(userId), username: name, role, roleAt: accessForApp(userId, app).roleAt, ...withHash(app, hashes ?? { bcrypt: p.password }) }, `Make ${name}'s account`);
+  const out = await change(app, { action: "create", ext: extOf(userId), username: name, role, roleAt: accessForApp(userId, app).roleAt, ...withHash(app, isLocked(userId) ? unusable() : hashes ?? { bcrypt: p.password }) }, `Make ${name}'s account`);
   if (out && !out.ok) saveAccess(userId, app, { access: "existing", role: "" });
   return out ?? { app, name: nameOf(app), ok: false, message: `${nameOf(app)} isn't linked to Amethyst. Turn on Sign in with Amethyst on its Admin page.` };
 }
@@ -210,9 +213,51 @@ export async function changeInApp(userId: number, app: AppKey, c: { role?: strin
 export const renameEverywhere = (userId: number, from: string, to: string) => everywhere({ action: "update", ext: extOf(userId), username: to, ifName: from }, `Rename ${from} to ${to}`);
 export const signOutApps = (userId: number) => everywhere({ action: "update", ext: extOf(userId), signOut: true }, `Sign out ${person(userId).username}`);
 export async function setPasswordEverywhere(userId: number, h: Hashes): Promise<Outcome[]> {
+  // Their app passwords stay off; a new one here still signs them out there.
+  if (isLocked(userId)) return signOutApps(userId);
   const label = `Set ${person(userId).username}'s password`;
   return (await Promise.all(appsInUse().map(a => change(a.key, { action: "update", ext: extOf(userId), ...withHash(a.key, h) }, label)))).filter((o): o is Outcome => !!o);
 }
+
+// ── "Apps only through Amethyst", for people with a second step (System page, off unless an admin turns it on) ──
+// The apps' own sign-in pages only ask for a password, which would be a way around the second step. With this on,
+// those people's passwords in the apps are replaced by random ones, so the Amethyst button is the only way in.
+
+const UNLOCKED = 0, LOCKED = 1, VOIDBOX_LEFT = 2;
+const lockOf = (userId: number) => (db.prepare("SELECT apps_locked l FROM users WHERE id = ?").get(userId) as { l: number } | undefined)?.l ?? UNLOCKED;
+const isLocked = (userId: number) => lockOf(userId) === LOCKED;
+const setLock = (userId: number, l: number) => { db.prepare("UPDATE users SET apps_locked = ? WHERE id = ?").run(l, userId); };
+/** Real hashes, of a password nobody has ever seen. */
+function unusable(): Hashes {
+  const p = crypto.randomBytes(32).toString("base64url");
+  return hashesOf(p, bcrypt.hashSync(p, 10));
+}
+export const onlyThroughAmethyst = () => getSiteConfig().apps_only_amethyst === "1";
+
+/**
+ * Makes the apps match the switch and this person's second step. Their Amethyst password goes back into the apps
+ * when it no longer applies. VoidBox hashes its own way, so it needs `password` as typed: without it, that waits
+ * for their next sign-in here.
+ */
+export async function syncLock(userId: number, password?: string): Promise<void> {
+  const lock = lockOf(userId), want = onlyThroughAmethyst() && hasSecondStep(userId);
+  const name = person(userId).username;
+  const push = (h: Hashes, label: string, apps: AppKey[]) =>
+    Promise.all(apps.map(app => change(app, { action: "update", ext: extOf(userId), ...withHash(app, h) }, label)));
+  const all = appsInUse().map(a => a.key);
+  if (want && lock !== LOCKED) {
+    setLock(userId, LOCKED);
+    await push(unusable(), `Turn off ${name}'s password`, all);
+  } else if (!want && lock !== UNLOCKED && (lock === LOCKED || password)) {
+    const h = password ? hashesOf(password, person(userId).password) : { bcrypt: person(userId).password };
+    setLock(userId, password ? UNLOCKED : VOIDBOX_LEFT);
+    await push(h, `Turn ${name}'s password back on`, lock === LOCKED ? all.filter(a => a !== "voidbox" || password) : all.filter(a => a === "voidbox"));
+  }
+}
+export async function syncLocks() {
+  for (const { id } of db.prepare("SELECT id FROM users").all() as { id: number }[]) await syncLock(id);
+}
+
 /** Call before the person is removed here. Links anything unlinked with their name first, so it isn't missed. */
 export async function deleteEverywhere(userId: number): Promise<Outcome[]> {
   const label = `Delete ${person(userId).username}'s account`;
@@ -257,7 +302,7 @@ export async function linkOther(userId: number, p: Pick): Promise<Outcome> {
   if (typeof o === "string") return fail(o);
   const list = await call(p.app, { action: "list" });
   if (list.ok && (list.data.accounts as ManagedAccount[]).some(a => a.ext === extOf(userId))) return fail(`They already have an account in ${nameOf(p.app)}.`);
-  const r = await call(p.app, { action: "update", id: p.id, was: p.was, link: extOf(userId), relink: o.relink });
+  const r = await call(p.app, { action: "update", id: p.id, was: p.was, link: extOf(userId), relink: o.relink, ...(isLocked(userId) ? withHash(p.app, unusable()) : {}) });
   if (!r.ok) return fail(r.message);
   // Its role there stays as it is, whatever was saved here before.
   saveAccess(userId, p.app, { access: "existing", role: "", appUsername: "" });

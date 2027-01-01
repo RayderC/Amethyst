@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Navigation from "../components/Navigation";
+import { AlertsToggle } from "../components/HealthCard";
 import { SignInsCard } from "../components/OpsCards";
+import SecondStepCard from "../components/SecondStepCard";
 import { outcomeText, send, type Outcome } from "../dashboard/users/types";
 
 /** Everyone's own settings: username, password, and signing out. */
@@ -75,6 +77,10 @@ export default function AccountPage() {
           </div>
           <button className="btn btn-primary btn-sm" disabled={busy || !changed}>{busy ? "Saving…" : "Save"}</button>
         </form>
+        <SecondStepCard />
+        <div className="card ops-card account-card" id="alerts">
+          <AlertsToggle hint="A notification when a new device signs in to your account, or someone keeps getting your password wrong. Admins also get the server's alerts." />
+        </div>
         <SignInsCard />
       </main>
     </div>

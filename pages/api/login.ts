@@ -5,7 +5,10 @@ import { getApiSession } from "../../lib/auth";
 import { checkCsrf } from "../../lib/csrf";
 import { clientIp } from "../../lib/clientIp";
 import { checkRateLimit } from "../../lib/rateLimit";
-import { recordSignIn } from "../../lib/signIns";
+import { choices, hasSecondStep, startHalf } from "../../lib/secondStep";
+import { isTrusted } from "../../lib/devices";
+import { syncLock } from "../../lib/appAccounts";
+import { recordSignIn, startSession } from "../../lib/signIns";
 
 // Compared against when the username doesn't exist, so a miss takes as long as a wrong password.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
@@ -41,20 +44,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const user = db
-    .prepare("SELECT id, username, password, is_admin, token_version FROM users WHERE username = ?")
-    .get(name) as { id: number; username: string; password: string; is_admin: number; token_version: number } | undefined;
+    .prepare("SELECT id, password FROM users WHERE username = ?")
+    .get(name) as { id: number; password: string } | undefined;
 
   const matches = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
   if (!user || !matches) {
-    if (user) recordSignIn(user.id, req, false);
+    if (user) recordSignIn(user.id, req, "password");
     res.status(400).json({ message: "Invalid credentials" });
     return;
   }
 
   const session = await getApiSession(req, res);
-  session.user = { id: user.id, username: user.username, isAdmin: user.is_admin === 1, v: user.token_version };
-  await session.save();
-  recordSignIn(user.id, req);
-
+  void syncLock(user.id, password).catch(e => console.warn("[accounts]", (e as Error).message));
+  // Signed in only once the second step is done too, unless this browser did it before.
+  if (hasSecondStep(user.id) && !isTrusted(user.id, req)) {
+    session.half = startHalf(user.id);
+    await session.save();
+    res.json({ ok: true, second: choices(user.id, req) });
+    return;
+  }
+  await startSession(req, res, session, user.id);
   res.json({ ok: true });
 }

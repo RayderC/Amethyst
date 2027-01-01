@@ -21,6 +21,7 @@ A self-hosted personal portfolio built for makers, welders, and fabricators. Pos
 - **Projects** — Create, edit, and delete projects. Upload thumbnail and gallery photos directly (no external hosting needed). YouTube URL auto-parses into an embed.
 - **Home Page Editor** — Change your name, badge text, hero lines, bio, skills list, email, and GitHub link. Updates the live site instantly.
 - **Hub Manager** — Add, edit, and reorder links to self-hosted services. Favicon is auto-fetched from the service URL.
+- **Second step** — optional, for anyone, on their **Account** page: a passkey (Face ID, a fingerprint, Windows Hello) or 6-digit codes from an authenticator app. Only new devices are asked. Passkeys need an https address; codes work everywhere. The same page lists your devices and can send a notification when a new one signs in or someone keeps guessing your password.
 - **Users** — Create additional accounts (admin or regular user). Only admins can access the dashboard; regular users can only access the Hub.
 
 ### Access Levels
@@ -126,6 +127,14 @@ Admins get an **Assistant** page that chats with an AI model running on your own
 | `OLLAMA_URL` | `http://ollama:11434` | Where Ollama is |
 | `SEARXNG_URL` | unset | A [SearXNG](https://github.com/searxng/searxng) address with JSON output on, for web search |
 | `AI_DOCKER_URL`, `AI_DOCKER_TOKEN` | unset | A small private service that lists and restarts containers. It isn't part of this repo, so leave these unset |
+
+### Locked out of the second step
+
+Another admin can turn it off on the **Users** page (Edit). If nobody can get in, run this on the server:
+
+```bash
+docker exec -u node amethyst node reset-second-step.mjs <username>
+```
 
 ### Optional: disk health
 

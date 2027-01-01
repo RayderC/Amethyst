@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type Backup = { name: string; size: number; createdAt: string };
 type Update = { available: boolean; builtAt: string | null; pushedAt: string | null; checkedAt: string | null };
-type SignIn = { at: string; ip: string | null; device: string; ok: boolean };
+type SignIn = { at: string; ip: string | null; device: string; ok: boolean; why: string };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -121,7 +121,7 @@ export function SignInsCard() {
     <div className="card ops-card" id="sign-ins" style={{ padding: "28px", marginBottom: "24px" }}>
       <h2 style={{ fontSize: "15px", fontWeight: 700, marginBottom: "6px" }}>Sign-ins</h2>
       <p className="ops-hint">
-        Recent sign-ins to your account{failed > 0 ? <>, including <b>{failed} wrong {failed === 1 ? "password" : "passwords"}</b></> : null}.
+        Recent sign-ins to your account{failed > 0 ? <>, including <b>{failed} that failed</b></> : null}.
         If one wasn&apos;t you, sign out everywhere and change your password.
       </p>
       {list && list.length > 0 && (
@@ -130,7 +130,7 @@ export function SignInsCard() {
           {list.map((s, i) => (
             <div key={i} className={`ops-row signin-row ${s.ok ? "" : "signin-failed"}`}>
               <span><b>{when(s.at)}</b></span><span className="ops-muted">{s.device} · {s.ip ?? "this network"}</span>
-              {!s.ok && <span className="ops-bad">Wrong password</span>}
+              {!s.ok && <span className="ops-bad">{s.why === "code" ? "Right password, wrong code" : s.why === "passkey" ? "Right password, no passkey" : "Wrong password"}</span>}
             </div>
           ))}
         </details>

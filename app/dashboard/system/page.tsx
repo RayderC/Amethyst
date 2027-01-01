@@ -25,12 +25,16 @@ export default function SystemPage() {
 }
 
 function SsoCard() {
-  const [state, setState] = useState<{ enabled: boolean; secret: string | null } | null>(null);
+  const [state, setState] = useState<{ enabled: boolean; secret: string | null; onlyAmethyst: boolean } | null>(null);
   const [shown, setShown] = useState(false);
   const [msg, setMsg] = useState("");
-  const call = async (method: string) => {
-    const r = await fetch("/api/admin/sso", { method });
-    if (r.ok) setState(await r.json());
+  const [busy, setBusy] = useState(false);
+  const call = async (method: string, body?: object) => {
+    setBusy(true); setMsg("");
+    const r = await fetch("/api/admin/sso", { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) }).catch(() => null);
+    const j = await r?.json().catch(() => null);
+    if (r?.ok && j) setState(j); else setMsg(j?.message || "That didn't work");
+    setBusy(false);
   };
   useEffect(() => { call("GET"); }, []);
   if (!state) return null;
@@ -63,6 +67,17 @@ function SsoCard() {
           </ol>
           {msg && <p className="ops-hint" role="status">{msg}</p>}
           <p className="ops-hint">Treat the secret like a password: anyone with it could sign in to those apps as anyone. If it leaks, make a new one and paste it into each app again.</p>
+          <div className="ops-head" style={{ marginTop: 14 }}><h3 className="health-sub" style={{ margin: 0 }}>Apps only through Amethyst</h3><span className={`ops-badge${state.onlyAmethyst ? " on" : ""}`}>{state.onlyAmethyst ? "On" : "Off"}</span></div>
+          <p className="ops-hint">
+            For people with a second step. The apps&apos; own sign-in pages only ask for a password, which goes around it. On: those people&apos;s passwords
+            stop working in the apps, and the Amethyst button is their only way in, so if Amethyst is down they can&apos;t sign in there. Switching signs
+            them out of the apps. Off: their Amethyst password works in the apps again (in VoidBox, after their next sign-in here).
+          </p>
+          <div className="ops-actions" style={{ marginBottom: 14 }}>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => {
+              if (state.onlyAmethyst || confirm("Turn this on? Test your own second step first. Anyone with a second step can then only open the apps through Amethyst.")) call("PUT", { onlyAmethyst: !state.onlyAmethyst });
+            }}>{busy ? "Working…" : state.onlyAmethyst ? "Turn off" : "Turn on"}</button>
+          </div>
           <div className="ops-actions">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => { if (confirm("Make a new secret? Each app stops accepting Amethyst sign-ins until you paste the new one in.")) call("POST"); }}>Make a new secret</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (confirm("Turn shared login off?")) call("DELETE"); }}>Turn off</button>

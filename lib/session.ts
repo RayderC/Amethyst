@@ -1,11 +1,15 @@
 import { SessionOptions } from "iron-session";
 
-/** `v` is the account's token version when this session signed in. A password reset bumps it, ending the session. */
-export type User = { id: number; username: string; isAdmin?: boolean; v?: number };
+/**
+ * `v` is the account's token version when this session signed in. A password reset bumps it, ending the session.
+ * `d` is the device it signed in on (lib/devices.ts). Removing the device ends the session too.
+ */
+export type User = { id: number; username: string; isAdmin?: boolean; v?: number; d?: number };
 
 declare module "iron-session" {
   interface IronSessionData {
     user?: User;
+    half?: string;
   }
 }
 

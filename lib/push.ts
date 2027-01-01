@@ -1,4 +1,4 @@
-// Alerts to admins' phones and browsers (Web Push). The keys are made once and kept in site_config.
+// Alerts to people's phones and browsers (Web Push): about the server to admins, about their own account to anyone. The keys are made once and kept in site_config.
 import webpush from "web-push";
 import db, { getSiteConfig, setSiteConfigKey } from "./db";
 
@@ -28,12 +28,18 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
 
 export type Alert = { title: string; body: string; url?: string; tag?: string };
 
-/** Sends to every device an admin turned alerts on for. Devices the push service says are gone are forgotten. */
-export async function alertAdmins(a: Alert, onlyUserId?: number): Promise<number> {
-  const subs = db.prepare(`
-    SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN users u ON u.id = p.user_id
-    WHERE u.is_admin = 1 AND (? IS NULL OR u.id = ?)
-  `).all(onlyUserId ?? null, onlyUserId ?? null) as { endpoint: string; p256dh: string; auth: string }[];
+type Sub = { endpoint: string; p256dh: string; auth: string };
+
+/** To every device an admin turned alerts on for. */
+export const alertAdmins = (a: Alert) =>
+  send(a, db.prepare("SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p JOIN users u ON u.id = p.user_id WHERE u.is_admin = 1").all() as Sub[]);
+
+/** To one person's own devices. */
+export const alertUser = (userId: number, a: Alert) =>
+  send(a, db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?").all(userId) as Sub[]);
+
+/** Devices the push service says are gone are forgotten. Returns how many were reached. */
+async function send(a: Alert, subs: Sub[]): Promise<number> {
   if (!subs.length) return 0;
   vapidPublicKey();
   let sent = 0;

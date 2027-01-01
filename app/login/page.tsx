@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import SecondStep, { type Choices } from "./SecondStep";
 
 const TRACES = [
   { d: 'M 0,180 H 140 V 240 H 280',           cls: 'purple', delay: '0s'   },
@@ -33,6 +34,7 @@ const NODES: [number, number, string][] = [
 export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [second, setSecond] = useState<Choices | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -41,6 +43,19 @@ export default function Login() {
       .then((data) => { if (data?.needsSetup) router.replace("/setup"); })
       .catch(() => {});
   }, [router]);
+
+  const signedIn = useCallback(async () => {
+    // Back to where sign-in was asked for, like another app's "Sign in with Amethyst". Only paths on this site.
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")) { window.location.assign(next); return; }
+    const [user, site] = await Promise.all([
+      fetch("/api/user").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/site-config").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+    // A private site's main page is the Hub, for admins too (the dashboard is one click from it).
+    router.push(user?.isAdmin && site?.site_mode !== "private" ? "/dashboard" : "/hub");
+  }, [router]);
+  const startOver = useCallback((message = "") => { setSecond(null); setError(message); }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -57,15 +72,9 @@ export default function Login() {
     });
     setLoading(false);
     if (res.ok) {
-      // Back to where sign-in was asked for, like another app's "Sign in with Amethyst". Only paths on this site.
-      const next = new URLSearchParams(window.location.search).get("next");
-      if (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")) { window.location.assign(next); return; }
-      const [user, site] = await Promise.all([
-        fetch("/api/user").then((r) => (r.ok ? r.json() : null)),
-        fetch("/api/site-config").then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      ]);
-      // A private site's main page is the Hub, for admins too (the dashboard is one click from it).
-      router.push(user?.isAdmin && site?.site_mode !== "private" ? "/dashboard" : "/hub");
+      const j = await res.json().catch(() => ({}));
+      if (j.second) setSecond(j.second);
+      else await signedIn();
     } else {
       setError((await res.json()).message || "Login failed");
     }
@@ -87,10 +96,10 @@ export default function Login() {
       </div>
       <div className="auth-card">
         <Link href="/" className="auth-logo">Amethyst</Link>
-        <h1 className="auth-title">Welcome back</h1>
-        <p className="auth-subtitle">Sign in to access the dashboard</p>
+        <h1 className="auth-title">{second ? "One more step" : "Welcome back"}</h1>
+        <p className="auth-subtitle">{second ? "This device is new, so check it's really you" : "Sign in to access the dashboard"}</p>
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+        {second ? <SecondStep choices={second} onDone={signedIn} onBack={startOver} /> : <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
           {error && <p className="form-error">{error}</p>}
 
           <div className="form-group">
@@ -106,7 +115,7 @@ export default function Login() {
           <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: "4px" }}>
             {loading ? "Signing in…" : "Sign In"}
           </button>
-        </form>
+        </form>}
       </div>
     </div>
   );

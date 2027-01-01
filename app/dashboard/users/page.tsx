@@ -122,7 +122,7 @@ export default function UsersPage() {
             {data.people.map(p => (
               <div key={p.id} className="person-row">
                 <div className="person-main">
-                  <p className="person-name"><b>{p.username}</b>{p.is_admin === 1 && <span className="form-hint">Amethyst admin</span>}</p>
+                  <p className="person-name"><b>{p.username}</b>{p.is_admin === 1 && <span className="form-hint">Amethyst admin</span>}{p.second && <span className="form-hint">Second step on</span>}</p>
                   <AppDots list={data.apps.flatMap(a => { const x = p.accounts[a.key]; return x ? [{ app: a.key, name: a.name, role: x.role }] : []; })} />
                 </div>
                 <div className="person-actions">
@@ -150,6 +150,10 @@ export default function UsersPage() {
                     <label className="users-check"><input type="checkbox" checked={edit.isAdmin} onChange={e => setEdit({ ...edit, isAdmin: e.target.checked })} /> Amethyst admin</label>
                     <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(null)}>Cancel</button>
+                    {p.second && p.id !== me && <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => {
+                      if (!confirm(`Turn off ${p.username}'s second step? Only do this if you're sure it's them asking. Their password alone will be enough until they set it up again.`)) return;
+                      run(async () => { await send("/api/admin/second-step", "POST", { userId: p.id }); return `${p.username}'s second step is off.`; });
+                    }}>Turn off second step</button>}
                     <p className="form-hint" style={{ flexBasis: "100%" }}>The name and password change in their apps too. A new password signs {p.id === me ? "you out of the apps and your other devices" : `${p.username} out everywhere`}.</p>
                   </form>
                 )}

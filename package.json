@@ -10,6 +10,8 @@
     "test": "node --test --disable-warning=ExperimentalWarning \"tests/**/*.test.mjs\""
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.11.1",
     "cookie": "^1.1.1",

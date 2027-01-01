@@ -107,7 +107,9 @@ export function HealthCard() {
       <div className="ops-actions" style={{ marginTop: 12 }}>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={async () => { setBusy(true); await load("POST"); setBusy(false); }}>{busy ? "Checking…" : "Check now"}</button>
       </div>
-      <AlertsToggle />
+      <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+        <AlertsToggle hint="A notification when an app goes down or comes back, a disk starts going bad or gets 95% full, a backup fails or is late, or the backup stick is unplugged. Also when your account is used on a new device." />
+      </div>
 
       {h.events.length > 0 && (
         <details className="ops-list" style={{ marginTop: 8 }}>
@@ -124,7 +126,8 @@ export function HealthCard() {
   );
 }
 
-function AlertsToggle() {
+/** Notifications on this device. `hint` says what for. */
+export function AlertsToggle({ hint }: { hint: string }) {
   const [state, setState] = useState<"loading" | "unsupported" | "off" | "on" | "blocked">("loading");
   const [msg, setMsg] = useState("");
   const [devices, setDevices] = useState(0);
@@ -172,12 +175,12 @@ function AlertsToggle() {
   }
 
   return (
-    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+    <div>
       <div className="ops-head">
         <h3 className="health-sub" style={{ margin: 0 }}>Alerts on this device</h3>
         <span className={`ops-badge${state === "on" ? " on" : ""}`}>{state === "on" ? "On" : "Off"}</span>
       </div>
-      <p className="ops-hint">A notification when an app goes down or comes back, a disk starts going bad or gets 95% full, a backup fails or is late, or the backup stick is unplugged.{devices > 0 && state !== "on" ? ` On for ${devices} other device${devices === 1 ? "" : "s"} of yours.` : ""}</p>
+      <p className="ops-hint">{hint}{devices > 0 && state !== "on" ? ` On for ${devices} other device${devices === 1 ? "" : "s"} of yours.` : ""}</p>
       {state === "unsupported" && <p className="ops-muted">This browser can&apos;t get notifications. On an iPhone, add Amethyst to your Home Screen first (Share → Add to Home Screen), then open it from there.</p>}
       {state === "blocked" && <p className="ops-bad">Notifications are blocked for this site. Allow them in the browser&apos;s site settings, then reload.</p>}
       <div className="ops-actions">

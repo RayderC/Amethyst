@@ -1,9 +1,10 @@
 import { getIronSession, type IronSession } from "iron-session";
 import type { NextApiRequest, NextApiResponse } from "next";
-import db from "./db";
+import { currentUser } from "./currentUser";
 import { sessionOptionsFor, type User } from "./session";
 
-export type SessionData = { user?: User };
+/** `half`: the password was right and the second step is still to come. It gives no access by itself. */
+export type SessionData = { user?: User; half?: string };
 
 /**
  * Checks the session cookie against the current account. The cookie alone would keep a deleted
@@ -11,13 +12,10 @@ export type SessionData = { user?: User };
  */
 export function verify(session: IronSession<SessionData>) {
   if (!session.user) return session;
-  const row = db.prepare("SELECT id, username, is_admin, token_version FROM users WHERE id = ?").get(session.user.id) as
-    | { id: number; username: string; is_admin: number; token_version: number }
-    | undefined;
-  // Sessions from before token versions existed count as version 0.
-  if (row && (session.user.v ?? 0) === row.token_version) {
-    session.user = { id: row.id, username: row.username, isAdmin: row.is_admin === 1, v: row.token_version };
-  } else session.destroy();
+  const user = currentUser(session.user);
+  if (user) session.user = user;
+  else if (session.half) delete session.user;
+  else session.destroy();
   return session;
 }
 

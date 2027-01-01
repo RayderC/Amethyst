@@ -2240,3 +2240,9 @@ body.ai-on { overflow: hidden; }
 .account-card .users-h2 { margin: 0; }
 .account-card .btn { align-self: flex-start; }
 @media (max-width: 640px) { .account-card .form-input { font-size: 16px; } }
+.second-form { display: flex; flex-direction: column; gap: 14px; }
+.second-qr { width: 200px; max-width: 100%; border-radius: 8px; }
+.account-card .ops-row { flex-wrap: nowrap; }
+.account-card .ops-row .ops-badge { flex: none; }
+.account-card .ops-row .btn { align-self: center; flex: none; }
+.account-card .ops-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }

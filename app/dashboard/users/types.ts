@@ -1,7 +1,7 @@
 export type Account = { id: number; username: string; role: string; ext: string | null; name?: string; disabled?: boolean; hasPassword: boolean; selfMade?: boolean };
 export type Other = Account & { app: string; gone: boolean };
 export type AppInfo = { key: string; name: string; roles: string[]; state: "on" | "off" | "down" | "old"; message: string };
-export type Person = { id: number; username: string; is_admin: number; created_at: string; accounts: Record<string, Account | undefined>; blocked: string[] };
+export type Person = { id: number; username: string; is_admin: number; created_at: string; accounts: Record<string, Account | undefined>; blocked: string[]; second: boolean };
 export type Job = { id: number; app: string; label: string; error: string };
 export type Overview = { apps: AppInfo[]; people: Person[]; others: Other[]; jobs: Job[] };
 export type Outcome = { app: string; name: string; ok: boolean; waiting?: boolean; message: string };

@@ -1,13 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import db from "../../../lib/db";
-import { requireAdmin } from "../../../lib/opsApi";
+import { requireUser } from "../../../lib/opsApi";
 import { isPushEndpoint, vapidPublicKey } from "../../../lib/push";
 
 export const config = { api: { bodyParser: { sizeLimit: "8kb" } } };
 
-/** Server alerts on this device. GET ?endpoint=: the key to subscribe with, and whether this device is on. POST/DELETE: turn on/off. */
+/** Alerts on this device: about your account, and about the server if you're an admin. GET ?endpoint=: the key to subscribe with, and whether this device is on. POST/DELETE: turn on/off. */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const session = await requireAdmin(req, res);
+  const session = await requireUser(req, res);
   if (!session) return;
   const uid = session.user!.id;
   if (req.method === "GET") {

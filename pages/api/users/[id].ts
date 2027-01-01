@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import db, { adminCount } from "../../../lib/db";
 import { getApiSession } from "../../../lib/auth";
 import { checkCsrf } from "../../../lib/csrf";
+import { distrustDevices } from "../../../lib/devices";
 import { forgetAccess } from "../../../lib/appAccess";
 import { passwordProblem, usernameProblem } from "../../../lib/accountRules";
 import { deleteEverywhere, hashesOf, renameEverywhere, setPasswordEverywhere, type Outcome } from "../../../lib/appAccounts";
@@ -83,6 +84,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (result === "not_found") { res.status(404).json({ message: "User not found" }); return; }
     if (result === "last_admin") { res.status(400).json({ message: "There must always be at least one admin" }); return; }
     if (result === "taken") { res.status(400).json({ message: "That username is taken" }); return; }
+    if (hash !== undefined) distrustDevices(id, id === session.user.id ? session.user.d : undefined);
     // An admin resetting their own password stays signed in on this device.
     if (hash !== undefined && id === session.user.id) {
       session.user.v = (session.user.v ?? 0) + 1;
